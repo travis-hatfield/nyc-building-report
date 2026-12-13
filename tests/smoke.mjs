@@ -23,7 +23,12 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+// The app's code lives in js/app.js, which jsdom won't fetch. Inline it at the end of
+// <body> so it runs after the DOM exists, as the `defer` attribute does in a browser.
+const appJs = readFileSync(join(__dirname, '..', 'js', 'app.js'), 'utf8');
+const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8')
+  .replace(/<script src="\/js\/[^"]*"[^>]*><\/script>/g, '')
+  .replace('</body>', () => `<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script></body>`);
 
 let pass = 0, fail = 0;
 function check(name, cond){
@@ -72,6 +77,25 @@ async function testDobYearFilter(){
   await wait(50);
   const rowCount = (doc.getElementById('dobCfDynamic').innerHTML.match(/<tr class="expandable"/g) || []).length;
   check('filtering to 2024 onward leaves exactly 1 row', rowCount === 1);
+}
+
+async function testAddressMatching(){
+  console.log('\nAddress matching: numbered streets and house numbers');
+  let where = '';
+  const window = newApp(() => async (url) => {
+    const u = new URL(String(url), 'http://localhost/');
+    if(u.pathname.includes('erm2-nwe9')) where = u.searchParams.get('$where') || '';
+    return { ok:true, status:200, json: async () => [] };
+  });
+  await wait(200);
+  const doc = window.document;
+  doc.getElementById('houseNumber').value = '350';
+  doc.getElementById('streetName').value = '5th Avenue';
+  doc.getElementById('borough').value = 'MANHATTAN';
+  doc.getElementById('searchBtn').click();
+  for(let i=0;i<50 && !where;i++) await wait(100);
+  check('311 uses exact addresses, not wildcards', where.startsWith('incident_address in(') && !where.includes(' like '));
+  check('tries 5, 5TH and FIFTH', ['5 AVENUE','5TH AVENUE','FIFTH AVENUE'].every(v => where.includes(`'350 ${v}'`)));
 }
 
 async function testGlobalYearFilter(){
@@ -418,6 +442,7 @@ async function testRetryButton(){
 }
 
 (async () => {
+  await testAddressMatching();
   await testDobYearFilter();
   await testGlobalYearFilter();
   await testMultiNeighborhoodCheckboxes();
