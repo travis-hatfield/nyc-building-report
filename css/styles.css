@@ -688,12 +688,13 @@
   .aff-project .ap-tier{display:inline-block; margin-right:10px;}
   .aff-project .ap-tier .n{font-weight:600; color:var(--text);}
   .aff-project .ap-actions{display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;}
-  .aff-project .ap-actions a{
+  .aff-project .ap-actions a, .aff-project .ap-actions button{
     font-size:0.78rem; padding:6px 11px; border-radius:8px; text-decoration:none;
     background:var(--panel); border:1px solid var(--border); color:var(--text); font-weight:600;
     transition:border-color .12s ease;
+    width:auto; margin:0; box-shadow:none; font-family:inherit; line-height:normal; cursor:pointer;
   }
-  .aff-project .ap-actions a:hover{border-color:var(--accent);}
+  .aff-project .ap-actions a:hover, .aff-project .ap-actions button:hover{border-color:var(--accent);}
 
   /* ---------- Rent-stabilization banner (positive signal, green) ---------- */
   .rent-stab-banner{
