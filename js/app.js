@@ -53,7 +53,7 @@
       key:'threeOneOne', label:'311 Service Requests', agency:'311', icon:'📞',
       id:'erm2-nwe9',
       landing:'https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9',
-      houseField:null, streetField:'incident_address', boroField:'borough', addressIsFull:true,
+      houseField:null, streetField:'incident_address', boroField:'borough', addressIsFull:true, exactAddress:true,
       order:'created_date DESC', limit:200,
       render: renderThreeOneOne
     },
@@ -697,51 +697,72 @@
     }
   }
 
-  // Tokens under this length (e.g. a lone house-number-ish digit like "5" from "5
-  // Avenue", or the "45" in "West 45 Street") make for the slowest, least selective
-  // `like '%token%'` clause Socrata can run — a 1-2 char wildcard matches almost
-  // everything. But they're often the *most* identifying part of the address (a
-  // numbered avenue/street), so dropping them outright backfires: for "West 45
-  // Street" that leaves only "WEST" and "STREET" as clauses, both common citywide,
-  // which is just as slow as before. Instead, a short token is merged into an
-  // adjacent token to form one more-selective phrase clause (e.g. "45 STREET", "5
-  // AVENUE") rather than being queried alone or discarded.
-  const MIN_LIKE_TOKEN_LEN = 3;
-  function likeClauses(field, tokens){
+  // Address matching. A bare `like '%5%'` also matches 15th Avenue and 1350 anything, so
+  // house numbers and numbered streets are matched on word boundaries. City datasets spell
+  // numbered streets as "5 AVENUE", "5TH AVENUE" or "FIFTH AVENUE", so all three are tried.
+  const SPELLED_ORDINALS = ['FIRST','SECOND','THIRD','FOURTH','FIFTH','SIXTH','SEVENTH','EIGHTH','NINTH','TENTH','ELEVENTH','TWELFTH'];
+
+  function ordinalSuffix(n){
+    if(n % 100 >= 11 && n % 100 <= 13) return 'TH';
+    return ['TH','ST','ND','RD'][n % 10] || 'TH';
+  }
+
+  // Matches `phrase` at the start of the field or after a space.
+  function wordStart(field, phrase){
+    return [`upper(${field}) like '${soql(phrase)}%'`, `upper(${field}) like '% ${soql(phrase)}%'`];
+  }
+
+  function houseNumberClause(field, house){
+    const h = `${house.toUpperCase()} `;
+    return `(${[...wordStart(field, h), `upper(${field}) like '%-${soql(h)}%'`].join(' OR ')})`; // also "348-350 ..."
+  }
+
+  // A number is paired with the word after it ("45 STREET"). Other 1-2 character tokens
+  // are joined to a neighbour, since on their own they match almost everything.
+  function streetClauses(field, tokens){
     const clauses = [];
-    let i = 0;
-    while(i < tokens.length){
-      let t = tokens[i];
-      if(t.length < MIN_LIKE_TOKEN_LEN){
-        if(i + 1 < tokens.length){
-          t = `${t} ${tokens[i+1]}`; // merge with the next token
-          i += 2;
-        } else if(clauses.length){
-          // last token, nothing after it to merge with: fold into the previous clause
-          clauses[clauses.length-1] = clauses[clauses.length-1].slice(0, -2) + ` ${t}%'`;
-          i += 1;
-          continue;
-        } else {
-          // a single short token with nothing to merge with at all — can't be made
-          // selective, so it's dropped rather than queried as a bare short wildcard.
-          i += 1;
-          continue;
-        }
-      } else {
-        i += 1;
+    const rest = [...tokens];
+    while(rest.length){
+      let t = rest.shift();
+      if(/^\d+$/.test(t) && rest.length){
+        const next = rest.shift();
+        const n = Number(t);
+        const forms = [t, `${t}${ordinalSuffix(n)}`, SPELLED_ORDINALS[n-1]].filter(Boolean);
+        clauses.push(`(${forms.flatMap(f => wordStart(field, `${f} ${next}`)).join(' OR ')})`);
+        continue;
       }
+      if(t.length < 3 && rest.length) t = `${t} ${rest.shift()}`;
       clauses.push(`upper(${field}) like '%${soql(t)}%'`);
     }
     return clauses;
   }
 
+  // 311 stores clean "<number> <street>" addresses, so an exact match on each spelling is
+  // both precise and fast (about 1s, against 30s for the equivalent wildcard search).
+  function streetForms(tokens){
+    let forms = [''];
+    tokens.forEach((t, i) => {
+      const n = Number(t);
+      const options = /^\d+$/.test(t) && i + 1 < tokens.length
+        ? [t, `${t}${ordinalSuffix(n)}`, SPELLED_ORDINALS[n-1]].filter(Boolean)
+        : [t];
+      forms = forms.flatMap(f => options.map(o => f ? `${f} ${o}` : o));
+    });
+    return forms;
+  }
+
   async function fetchDataset(ds, ctx){
     const clauses = [];
-    if(ds.addressIsFull){
-      clauses.push(...likeClauses(ds.streetField, [ctx.houseNumber, ...ctx.streetTokens].filter(Boolean)));
+    if(ds.exactAddress && ctx.houseNumber && ctx.streetTokens.length){
+      const house = ctx.houseNumber.toUpperCase();
+      const list = streetForms(ctx.streetTokens).map(f => `'${soql(`${house} ${f}`)}'`);
+      clauses.push(`${ds.streetField} in(${list.join(',')})`);
+    } else if(ds.addressIsFull){
+      if(ctx.houseNumber) clauses.push(houseNumberClause(ds.streetField, ctx.houseNumber));
+      clauses.push(...streetClauses(ds.streetField, ctx.streetTokens));
     } else {
       if(ds.houseField) clauses.push(`upper(${ds.houseField})='${soql(ctx.houseNumber.toUpperCase())}'`);
-      if(ds.streetField) clauses.push(...likeClauses(ds.streetField, ctx.streetTokens));
+      if(ds.streetField) clauses.push(...streetClauses(ds.streetField, ctx.streetTokens));
     }
     if(ds.boroField && ctx.borough){
       const boroVal = ds.boroTransform ? ds.boroTransform(ctx.borough) : ctx.borough;
