@@ -4473,43 +4473,14 @@
     });
   }
 
-  // Public Overpass mirrors are individually flaky in a way that's transient, not
-  // permanent — verified directly (curl, same endpoints, minutes apart): different
-  // mirrors succeeded and failed each run, including one that fully hung on one
-  // pass and returned in under a second on the next. So a mirror that's down
-  // right now is not necessarily down a few seconds from now — it's worth one
-  // full retry of the race before treating it as a real failure.
-  //
-  // overpass.osm.ch was tried as a 5th mirror (fast, CORS-enabled) but removed
-  // after catching it live returning HTTP 200 with an EMPTY result set for a
-  // query that genuinely had 164 matches (confirmed against overpass-api.de
-  // directly for the same bbox) — a real Midtown Manhattan location silently
-  // showing "nothing found nearby". A mirror that's fast but wrong is worse
-  // than one that's merely slow, so it's out. The race logic below also now
-  // defends against ANY mirror doing this (a fast empty response no longer
-  // wins outright — see raceOverpassMirrorsOnce).
-  const OVERPASS_ENDPOINTS = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter',
-    'https://overpass.private.coffee/api/interpreter',
-    'https://lz4.overpass-api.de/api/interpreter'
-  ];
-
   // The Overpass query goes through our own Vercel serverless proxy at
   // /api/overpass instead of hitting the public mirrors directly from the
-  // browser. Reason: the public mirrors' CORS behavior is inconsistent —
-  // they respond with Access-Control-Allow-Origin on a curl OPTIONS but
-  // often strip it on the actual POST, and when every mirror does that at
-  // once (verified live), every browser fetch here fails with "Failed to
-  // fetch" and the user sees an empty map in one of the densest neighborhoods
-  // in Manhattan. Doing the same race server-side sidesteps CORS entirely.
-  // The client-side race+retry logic that used to live here now lives in
-  // api/overpass.js — same first-non-empty-wins semantics.
-  //
-  // The mirror list below is kept for reference (and for the smoke test which
-  // still exercises the client-side race in isolation), but is no longer used
-  // by the running app.
-  async function raceOverpassMirrorsWithRetry(query){
+  // browser. The mirrors' CORS headers are inconsistent (often stripped on the
+  // POST response), so browser fetches failed with "Failed to fetch" and users
+  // saw an empty map. The mirror list, the first-non-empty-answer-wins race and
+  // the one-retry logic all live in api/overpass.js (tested in
+  // tests/overpass.test.mjs); this client just calls the proxy once.
+  async function fetchOverpassViaProxy(query){
     const controller = new AbortController();
     // 45s total budget from the browser — the serverless function itself gives
     // each mirror 20s and does one full retry (worst case ~40s), plus a small
@@ -4554,7 +4525,7 @@
       });
     });
     const query = `[out:json][timeout:25];(${parts.join('')});out center;`;
-    const elements = await raceOverpassMirrorsWithRetry(query);
+    const elements = await fetchOverpassViaProxy(query);
     // Tag each element with its category based on which OSM tag it matched, so
     // the renderer can color-code without re-running the tag logic.
     const categorize = el => {

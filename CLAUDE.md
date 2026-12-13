@@ -14,6 +14,5 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 - Check address matching against live data: numbered streets appear as 5, 5TH and FIFTH.
 
 ## Backlog
-- [ ] 8 "What's Nearby" smoke tests fail (predates December 2026). Find out whether the test or the feature is wrong.
 - [ ] Exact 311 matching misses addresses stored with a different street spelling (FT vs FORT, ST vs SAINT).
 - [ ] Split js/app.js (about 5,500 lines) into smaller files by feature, so changes are easier and cheaper to make.
