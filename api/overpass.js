@@ -77,6 +77,12 @@ function raceMirrors(query){
         if(!res.ok) throw new Error(`Overpass mirror ${host} returned ${res.status}`);
         return res.json();
       }).then(data => {
+        // A broken mirror can answer 200 with no elements and a "runtime error"
+        // remark (seen Dec 2026: kumi.systems and private.coffee both lost their
+        // database). That is a failure, not a real "nothing here".
+        if(data && typeof data.remark === 'string' && /error/i.test(data.remark)){
+          throw new Error(`Overpass mirror ${host} error: ${data.remark.slice(0, 200)}`);
+        }
         if(settled) return;
         pending--;
         const elements = (data && data.elements) || [];
@@ -127,12 +133,6 @@ module.exports = async (req, res) => {
     return;
   }
 
-  // Same-day cache — Overpass data updates every few minutes but the POIs we
-  // ask for (subway stations, permanent businesses, parks) essentially never
-  // change day to day. Short TTL keeps popular neighborhood queries snappy for
-  // return visitors without ever serving days-stale data.
-  res.setHeader('Cache-Control', 'public, s-maxage=1800, max-age=600');
-
   try{
     let elements;
     try{
@@ -148,6 +148,10 @@ module.exports = async (req, res) => {
         return;
       }
     }
+    // Same-day cache: the POIs we ask for (stations, businesses, parks) barely
+    // change day to day. Cache only real answers. An empty one may come from mirrors having a bad
+    // moment, and caching it at the edge kept "Nothing found" up for 30 minutes.
+    res.setHeader('Cache-Control', elements.length ? 'public, s-maxage=1800, max-age=600' : 'no-store');
     res.status(200).json({elements});
   }catch(e){
     res.status(500).json({error: 'Unexpected error', detail: String(e && e.message || e)});

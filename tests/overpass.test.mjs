@@ -105,6 +105,31 @@ await test('empty beats errors when some mirrors fail and the rest are empty', a
   assert.deepEqual(res.body, { elements: [] });
 });
 
+const broken = () => json({ elements: [], remark: 'runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7' });
+
+await test('a mirror answering empty with a runtime-error remark counts as failed, not empty', async () => {
+  const { res } = await call(post({ query: Q }), (url) => (/kumi|coffee/.test(url) ? broken() : json({}, 429)));
+  assert.equal(res.statusCode, 502);
+  assert.match(res.body.detail, /error|429/);
+});
+
+await test('broken mirrors do not hide a healthy one with data', async () => {
+  const { res } = await call(post({ query: Q }), async (url) => {
+    if (/kumi|coffee/.test(url)) return broken();
+    if (url.includes('lz4')) return json({}, 503);
+    await sleep(20);
+    return json({ elements: [{ id: 1 }] });
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { elements: [{ id: 1 }] });
+  assert.match(res.headers['cache-control'], /s-maxage/);
+});
+
+await test('an empty answer is not cached at the edge', async () => {
+  const { res } = await call(post({ query: Q }), () => json({ elements: [] }));
+  assert.equal(res.headers['cache-control'], 'no-store');
+});
+
 await test('a fully failed first round is retried once and can succeed', async () => {
   const { res, calls } = await call(post({ query: Q }), (url, opts, i) => {
     if (i <= MIRRORS) return Promise.reject(new TypeError('fetch failed'));
