@@ -5,8 +5,7 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 
 ## Run and test
 - Serve locally: `python3 -m http.server 8765` (api/ functions do not run this way).
-- Tests: `node tests/smoke.mjs`, `node tests/planner.test.mjs`, `node tests/watch.test.mjs`, `node tests/scout.test.mjs`.
-- tests/smoke.mjs needs jsdom: `npm install --no-save jsdom`.
+- Tests: `npm install`, then `npm test`. See README.md for the file layout.
 
 ## Working rules
 - Branch for each change and open a pull request. Ask before merging to main.
@@ -17,4 +16,4 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 ## Backlog
 - [ ] 8 "What's Nearby" smoke tests fail (predates December 2026). Find out whether the test or the feature is wrong.
 - [ ] Exact 311 matching misses addresses stored with a different street spelling (FT vs FORT, ST vs SAINT).
-- [ ] Load jsdom through devDependencies and add an `npm test` script.
+- [ ] Split js/app.js (about 5,500 lines) into smaller files by feature, so changes are easier and cheaper to make.
