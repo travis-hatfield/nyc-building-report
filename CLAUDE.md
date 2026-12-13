@@ -1,6 +1,6 @@
 # NYC Apartment Search
 
-Static site (index.html, js/, css/) plus Vercel functions in api/. No build step.
+Static site (index.html, js/, css/; main app code in js/app/, one file per feature) plus Vercel functions in api/. No build step.
 Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 
 ## Run and test
@@ -14,5 +14,4 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 - Check address matching against live data: numbered streets appear as 5, 5TH and FIFTH.
 
 ## Backlog
-- [ ] Exact 311 matching misses addresses stored with a different street spelling (FT vs FORT, ST vs SAINT).
-- [ ] Split js/app.js (about 5,500 lines) into smaller files by feature, so changes are easier and cheaper to make.
+- (empty)

@@ -1,0 +1,538 @@
+// What's Nearby: Leaflet map and OpenStreetMap points of interest.
+// Loaded as a plain script by index.html; the order there matters (see README.md).
+"use strict";
+
+// ---------- What's Nearby: Leaflet map + OpenStreetMap POIs ----------
+// Both geocoding (Nominatim) and POI search (Overpass) are free, no-key APIs from
+// the OpenStreetMap ecosystem. Nominatim asks callers to set a descriptive
+// User-Agent and stay under 1 req/sec — we're well below that (one geocode per
+// user click). Overpass tolerates browser-origin queries, so no proxy needed.
+
+const NEARBY_CATEGORIES = {
+  transit:    {icon:'🚇', label:'Transit', color:'#1976d2'},
+  busstop:    {icon:'🚌', label:'Bus Stops', color:'#1565c0'},
+  bikeshare:  {icon:'🚲', label:'Citi Bike', color:'#00acc1'},
+  coffee:     {icon:'☕', label:'Coffee', color:'#795548'},
+  grocery:    {icon:'🛒', label:'Groceries', color:'#43a047'},
+  attractions:{icon:'🎭', label:'Attractions', color:'#8e24aa'},
+  parks:      {icon:'🌳', label:'Parks', color:'#2e7d32'},
+  laundry:    {icon:'🧺', label:'Laundromats', color:'#00897b'},
+  nightlife:  {icon:'🍸', label:'Bars & Nightlife', color:'#d81b60'}
+};
+
+// Overpass query fragments per category — kept in one place so it's easy to see
+// what OSM tags we're relying on for each category. Anything tagged in OSM but
+// not listed here won't show up on the map — the tradeoff is completeness vs.
+// noise (adding e.g. `amenity:fast_food` under coffee would surface McDonald's,
+// which isn't the "coffee shops" the user asked for).
+const OVERPASS_TAGS = {
+  transit:    ['node["railway"="station"]["station"="subway"]',
+               'node["public_transport"="station"]["subway"="yes"]'],
+  // Plain MTA/private bus stops — `highway=bus_stop` is the standard OSM tag
+  // for a curbside stop (vs. `amenity=bus_station` which is a terminal/depot,
+  // deliberately excluded so this stays "nearest stop to catch a bus", not
+  // "nearest bus garage").
+  busstop:    ['node["highway"="bus_stop"]'],
+  // Citi Bike (and any other dockless/docked bike-share network OSM has
+  // mapped) — tagged amenity=bicycle_rental in OSM regardless of operator,
+  // so this isn't Citi Bike-specific by construction, but it's effectively
+  // all Citi Bike within NYC.
+  bikeshare:  ['node["amenity"="bicycle_rental"]', 'way["amenity"="bicycle_rental"]'],
+  coffee:     ['node["amenity"="cafe"]', 'way["amenity"="cafe"]'],
+  // Real grocery shopping only — supermarkets, greengrocers, and health-food
+  // stores (Whole Foods, Trader Joe's, etc. are tagged shop=supermarket or
+  // shop=health_food in OSM). `convenience` and `deli` are deliberately
+  // excluded: that's what was flooding results with bodegas/corner stores.
+  // Big-box stores with grocery sections (Target, Walmart, Costco) are tagged
+  // shop=department_store / shop=wholesale in OSM, not as a grocery shop, so
+  // we pull those in by name match instead.
+  grocery:    ['node["shop"~"^(supermarket|greengrocer|health_food)$"]',
+               'way["shop"~"^(supermarket|greengrocer|health_food)$"]',
+               'node["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]',
+               'way["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]'],
+  attractions:['node["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
+               'way["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
+               'node["amenity"="theatre"]', 'way["amenity"="theatre"]'],
+  parks:      ['way["leisure"="park"]', 'node["leisure"="park"]',
+               'way["leisure"="garden"]'],
+  laundry:    ['node["shop"="laundry"]', 'way["shop"="laundry"]',
+               'node["shop"="dry_cleaning"]', 'way["shop"="dry_cleaning"]'],
+  // "Nightlife" as in "could be loud near this building at night", not a
+  // curated nightlife guide — bars/pubs/nightclubs only, not restaurants
+  // that happen to serve alcohol.
+  nightlife:  ['node["amenity"~"^(bar|pub|nightclub)$"]',
+               'way["amenity"~"^(bar|pub|nightclub)$"]']
+};
+
+let nearbyMap = null;           // Leaflet map instance
+let nearbyLayers = {};          // per-category LayerGroup
+let nearbyHomeMarker = null;    // the "you are here" pin
+let nearbyCurrentCoords = null; // last geocoded lat/lon, for re-render on toggle
+let nearbyCurrentPois = null;   // last Overpass result set, for re-render on toggle
+let leafletLoadingPromise = null;
+const nearbyPoiCache = new Map(); // "lat,lon,radius" -> {cats: Set<string>, pois: []} — only the categories actually fetched so far
+let nearbyCacheKey = null; // cache key for whatever's currently shown, so toggling a category can fetch just that one
+
+// Load Leaflet from a CDN on first use. Kept out of the initial page bundle
+// because the map is optional — most sessions never open this tab.
+function loadLeaflet(){
+  if(window.L) return Promise.resolve(window.L);
+  if(leafletLoadingPromise) return leafletLoadingPromise;
+  leafletLoadingPromise = new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+    css.crossOrigin = '';
+    document.head.appendChild(css);
+    const js = document.createElement('script');
+    js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+    js.crossOrigin = '';
+    js.onload = () => resolve(window.L);
+    js.onerror = () => reject(new Error('Failed to load Leaflet from CDN'));
+    document.head.appendChild(js);
+  });
+  return leafletLoadingPromise;
+}
+
+// Address → {lat, lon, displayName}. Tries NYC's own GeoSearch first (free,
+// no key, NYC-tuned — understands "5 Ave" for "Fifth Avenue", forgiving of
+// typos and abbreviations, and by definition can't return an out-of-NYC
+// match by accident). Falls back to Nominatim if GeoSearch has nothing —
+// covers the rare case of an address on the very edge of the mapped NYC
+// planning-labs dataset, or a landmark name that GeoSearch doesn't index.
+async function geocodeAddress(address){
+  try{
+    const url = `https://geosearch.planninglabs.nyc/v2/search?size=1&text=${encodeURIComponent(address)}`;
+    const res = await fetch(url, {headers: {'Accept': 'application/json'}});
+    if(res.ok){
+      const data = await res.json();
+      const f = (data.features || [])[0];
+      if(f && f.geometry && Array.isArray(f.geometry.coordinates)){
+        return {
+          lat: Number(f.geometry.coordinates[1]),
+          lon: Number(f.geometry.coordinates[0]),
+          displayName: f.properties && f.properties.label
+        };
+      }
+    }
+  }catch(_){ /* GeoSearch down or offline — fall through */ }
+  // Fallback: OSM Nominatim, bounded to the NYC viewbox so it doesn't return
+  // a same-named street from Newark or Yonkers.
+  const nurl = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+    q: address, format: 'json', limit: '1', countrycodes: 'us',
+    viewbox: '-74.26,40.92,-73.68,40.48',
+    bounded: '1'
+  });
+  const res = await fetch(nurl, {headers: {'Accept': 'application/json'}});
+  if(!res.ok) throw new Error(`Geocoder ${res.status}`);
+  const data = await res.json();
+  if(!data.length) throw new Error('Address not found');
+  return {
+    lat: Number(data[0].lat), lon: Number(data[0].lon),
+    displayName: data[0].display_name
+  };
+}
+
+// Live NYC-specific autocomplete on any address input. Debounced (~180ms) so
+// we don't hammer GeoSearch on every keystroke, aborts in-flight requests
+// when the user keeps typing, and keyboard-navigable (↑/↓/Enter/Esc). No
+// key, no auth — GeoSearch is NYC Planning Labs's public API. If it's ever
+// unavailable this silently no-ops rather than blocking input.
+const _geoAcMenus = new WeakSet();
+function attachGeoSearchAutocomplete(input, opts){
+  if(!input || _geoAcMenus.has(input)) return;
+  _geoAcMenus.add(input);
+  opts = opts || {};
+  const menu = document.createElement('div');
+  menu.className = 'geo-autocomplete-menu';
+  menu.hidden = true;
+  document.body.appendChild(menu);
+  let feats = [];
+  let activeIdx = -1;
+  let debounceTimer = null;
+  let currentController = null;
+  const hide = () => { menu.hidden = true; activeIdx = -1; };
+  const position = () => {
+    const r = input.getBoundingClientRect();
+    menu.style.top = (r.bottom + window.scrollY + 4) + 'px';
+    menu.style.left = (r.left + window.scrollX) + 'px';
+    menu.style.width = Math.max(240, r.width) + 'px';
+  };
+  const render = () => {
+    menu.innerHTML = feats.map((f, i) => {
+      const label = (f.properties && f.properties.label) || '';
+      const layer = (f.properties && f.properties.layer) || '';
+      const hint = layer === 'venue' ? '📍' : layer === 'address' ? '🏠' : layer === 'street' ? '🛣️' : '📌';
+      return `<div class="geo-item${i===activeIdx?' active':''}" data-idx="${i}"><span class="geo-pin">${hint}</span><span class="geo-label">${esc(label)}</span></div>`;
+    }).join('');
+  };
+  const doSelect = (i) => {
+    const f = feats[i]; if(!f) return;
+    input.value = (f.properties && f.properties.label) || input.value;
+    hide();
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    if(opts.onSelect) opts.onSelect(f);
+  };
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    clearTimeout(debounceTimer);
+    if(q.length < 3){ hide(); return; }
+    debounceTimer = setTimeout(async () => {
+      if(currentController) currentController.abort();
+      currentController = new AbortController();
+      try{
+        const res = await fetch(`https://geosearch.planninglabs.nyc/v2/autocomplete?size=6&text=${encodeURIComponent(q)}`, {signal: currentController.signal});
+        if(!res.ok){ hide(); return; }
+        const data = await res.json();
+        feats = (data.features || []).filter(f => f.properties && f.properties.label);
+        if(!feats.length){ hide(); return; }
+        activeIdx = -1;
+        render();
+        position();
+        menu.hidden = false;
+      }catch(e){ if(e.name !== 'AbortError'){ /* silent fail — autocomplete is progressive-enhancement */ } }
+    }, 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    if(menu.hidden || !feats.length) return;
+    if(e.key === 'ArrowDown'){ e.preventDefault(); activeIdx = Math.min(activeIdx+1, feats.length-1); render(); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); activeIdx = Math.max(activeIdx-1, 0); render(); }
+    else if(e.key === 'Enter' && activeIdx >= 0){ e.preventDefault(); doSelect(activeIdx); }
+    else if(e.key === 'Escape'){ hide(); }
+  });
+  input.addEventListener('blur', () => setTimeout(hide, 150));
+  window.addEventListener('resize', position);
+  window.addEventListener('scroll', () => { if(!menu.hidden) position(); }, {passive: true});
+  menu.addEventListener('mousedown', (e) => {
+    const item = e.target.closest('.geo-item');
+    if(!item) return;
+    e.preventDefault();
+    doSelect(Number(item.dataset.idx));
+  });
+}
+
+// The Overpass query goes through our own Vercel serverless proxy at
+// /api/overpass instead of hitting the public mirrors directly from the
+// browser. The mirrors' CORS headers are inconsistent (often stripped on the
+// POST response), so browser fetches failed with "Failed to fetch" and users
+// saw an empty map. The mirror list, the first-non-empty-answer-wins race and
+// the one-retry logic all live in api/overpass.js (tested in
+// tests/overpass.test.mjs); this client just calls the proxy once.
+async function fetchOverpassViaProxy(query){
+  const controller = new AbortController();
+  // 45s total budget from the browser — the serverless function itself gives
+  // each mirror 20s and does one full retry (worst case ~40s), plus a small
+  // margin for Vercel cold-start + network.
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try{
+    const res = await fetch('/api/overpass', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query}),
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if(!res.ok){
+      let detail = '';
+      try{ const j = await res.json(); detail = j.detail || j.error || ''; }catch(_){}
+      throw new Error(`Overpass proxy returned ${res.status}${detail ? ' — ' + detail : ''}`);
+    }
+    const data = await res.json();
+    return data.elements || [];
+  }catch(e){
+    clearTimeout(timer);
+    if(e.name === 'AbortError') throw new Error('Overpass request timed out.');
+    throw e;
+  }
+}
+
+// Overpass query for POIs within a bounding box around the target address.
+// We ask for all requested categories in one query (Overpass fans out internally
+// faster than issuing sequential HTTP calls). `out center` returns just the
+// centroid for ways (buildings with area), keeping the response small.
+async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
+  // Bounding box in decimal degrees. 1 deg latitude ≈ 69 miles; longitude is
+  // narrower at NYC's latitude, corrected by cos(lat).
+  const latDelta = radiusMi / 69;
+  const lonDelta = radiusMi / (69 * Math.cos(lat * Math.PI / 180));
+  const bbox = `${lat-latDelta},${lon-lonDelta},${lat+latDelta},${lon+lonDelta}`;
+  const parts = [];
+  cats.forEach(cat => {
+    (OVERPASS_TAGS[cat] || []).forEach(sel => {
+      parts.push(`${sel}(${bbox});`);
+    });
+  });
+  const query = `[out:json][timeout:25];(${parts.join('')});out center;`;
+  const elements = await fetchOverpassViaProxy(query);
+  // Tag each element with its category based on which OSM tag it matched, so
+  // the renderer can color-code without re-running the tag logic.
+  const categorize = el => {
+    const t = el.tags || {};
+    if(t.railway === 'station' || t.subway === 'yes') return 'transit';
+    if(t.highway === 'bus_stop') return 'busstop';
+    if(t.amenity === 'bicycle_rental') return 'bikeshare';
+    if(t.amenity === 'cafe') return 'coffee';
+    if(t.shop && /^(supermarket|greengrocer|health_food)$/.test(t.shop)) return 'grocery';
+    if(t.shop && /^(department_store|wholesale)$/.test(t.shop) &&
+       t.name && /Target|Walmart|Costco|Wegmans/i.test(t.name)) return 'grocery';
+    if(t.tourism && /^(attraction|museum|artwork|viewpoint|gallery|theatre)$/.test(t.tourism)) return 'attractions';
+    if(t.amenity === 'theatre') return 'attractions';
+    if(t.leisure === 'park' || t.leisure === 'garden') return 'parks';
+    if(t.shop === 'laundry' || t.shop === 'dry_cleaning') return 'laundry';
+    if(t.amenity && /^(bar|pub|nightclub)$/.test(t.amenity)) return 'nightlife';
+    return null;
+  };
+  return elements.map(el => {
+    const c = categorize(el);
+    const point = el.type === 'node' ? {lat: el.lat, lon: el.lon}
+                : (el.center ? {lat: el.center.lat, lon: el.center.lon} : null);
+    if(!c || !point || !el.tags) return null;
+    const hasName = !!(el.tags.name || el.tags['brand']);
+    return {
+      cat: c,
+      lat: point.lat, lon: point.lon,
+      name: el.tags.name || el.tags['brand'] || NEARBY_CATEGORIES[c].label,
+      hasName,
+      website: el.tags.website || el.tags['contact:website'] || null,
+      addr: [el.tags['addr:housenumber'], el.tags['addr:street']].filter(Boolean).join(' ') || '',
+      raw: el
+    };
+  }).filter(Boolean);
+}
+
+// Fetches only whichever of `cats` haven't already been fetched for the given
+// cache key, merges the result into nearbyCurrentPois, and updates the cache.
+// This is what lets the initial search stay a small, fast query (just the
+// categories checked by default) while still making a newly-toggled-on
+// category (Parks, Laundry, Nightlife) show up on demand without ever
+// re-fetching a category that's already in hand.
+async function ensureNearbyCatsFetched(lat, lon, radiusMi, cats){
+  let entry = nearbyPoiCache.get(nearbyCacheKey);
+  if(!entry){ entry = {cats: new Set(), pois: []}; nearbyPoiCache.set(nearbyCacheKey, entry); }
+  const missing = cats.filter(c => !entry.cats.has(c));
+  if(missing.length){
+    const newPois = await fetchNearbyPOIs(lat, lon, radiusMi, missing);
+    entry.pois = entry.pois.concat(newPois);
+    missing.forEach(c => entry.cats.add(c));
+  }
+  nearbyCurrentPois = entry.pois;
+}
+
+// Not every OSM point carries a name (as seen — a grocery marker with nothing
+// but its category tag), and even named ones rarely carry a website tag. Rather
+// than link to an unverified guess at a Yelp/Google Maps page for a specific
+// business, this searches Google for whatever we do know (name if we have one,
+// otherwise the category + street address) — always resolves to something
+// useful, never a wrong business's page.
+function poiLookupUrl(p){
+  const q = p.hasName
+    ? `${p.name}${p.addr ? ' ' + p.addr : ''} NYC`
+    : `${NEARBY_CATEGORIES[p.cat].label} ${p.addr ? 'at ' + p.addr : `near ${p.lat.toFixed(5)},${p.lon.toFixed(5)}`} NYC`;
+  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+}
+function poiLearnMoreHtml(p){
+  return p.website
+    ? `<a href="${esc(p.website)}" target="_blank" rel="noopener">Website ↗</a>`
+    : `<a href="${esc(poiLookupUrl(p))}" target="_blank" rel="noopener">🔎 Look up ↗</a>`;
+}
+
+function selectedNearbyCats(){
+  return Array.from(document.querySelectorAll('.nearby-toggle input:checked'))
+    .map(cb => cb.dataset.cat);
+}
+
+function buildDivIcon(L, cat, isHome){
+  const inner = isHome ? '📍' : NEARBY_CATEGORIES[cat].icon;
+  const cls = isHome ? 'nearby-marker cat-home' : `nearby-marker cat-${cat}`;
+  return L.divIcon({
+    html: `<div class="${cls}"><span>${inner}</span></div>`,
+    className: '', // suppress Leaflet's default marker box
+    iconSize: isHome ? [32,32] : [28,28],
+    iconAnchor: isHome ? [16,32] : [14,28],
+    popupAnchor: [0, isHome ? -30 : -26]
+  });
+}
+
+function renderNearbyMap(){
+  if(!nearbyMap || !nearbyCurrentCoords || !nearbyCurrentPois) return;
+  const L = window.L;
+  const visible = new Set(selectedNearbyCats());
+
+  // Clear existing layer groups then rebuild those that are toggled on. Building
+  // a fresh layerGroup per render is cheaper than tracking per-marker visibility.
+  Object.values(nearbyLayers).forEach(lg => nearbyMap.removeLayer(lg));
+  nearbyLayers = {};
+
+  nearbyCurrentPois.forEach(p => {
+    if(!visible.has(p.cat)) return;
+    if(!nearbyLayers[p.cat]) nearbyLayers[p.cat] = L.layerGroup().addTo(nearbyMap);
+    const dist = haversineMiles(nearbyCurrentCoords.lat, nearbyCurrentCoords.lon, p.lat, p.lon);
+    const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
+    const displayName = p.hasName ? esc(p.name) : `Unnamed ${esc(NEARBY_CATEGORIES[p.cat].label.toLowerCase().replace(/s$/,''))}`;
+    const popupHtml = `
+        <strong>${displayName}</strong><br>
+        <span style="color:var(--muted);">${esc(NEARBY_CATEGORIES[p.cat].label)}${p.addr ? ' · ' + esc(p.addr) : ''}</span><br>
+        ${dist.toFixed(2)} mi away · <a href="${gmapsUrl}" target="_blank" rel="noopener">Directions ↗</a> · ${poiLearnMoreHtml(p)}
+      `;
+    L.marker([p.lat, p.lon], {icon: buildDivIcon(L, p.cat, false)})
+      .bindPopup(popupHtml)
+      .addTo(nearbyLayers[p.cat]);
+  });
+}
+
+function renderNearbyList(){
+  const container = document.getElementById('nearbyList');
+  if(!nearbyCurrentPois || !nearbyCurrentCoords){ container.innerHTML = ''; return; }
+  const visible = new Set(selectedNearbyCats());
+  const byCat = {};
+  nearbyCurrentPois.forEach(p => {
+    if(!visible.has(p.cat)) return;
+    if(!byCat[p.cat]) byCat[p.cat] = [];
+    byCat[p.cat].push({...p, miles: haversineMiles(nearbyCurrentCoords.lat, nearbyCurrentCoords.lon, p.lat, p.lon)});
+  });
+  Object.values(byCat).forEach(arr => arr.sort((a,b) => a.miles - b.miles));
+  const cats = Object.keys(NEARBY_CATEGORIES).filter(c => byCat[c] && byCat[c].length);
+  if(!cats.length){ container.innerHTML = '<p class="empty">Nothing found within this radius — try a bigger radius or a different address.</p>'; return; }
+  container.innerHTML = `<div class="nearby-list">${cats.map(c => {
+      const items = byCat[c].slice(0, 8); // top 8 nearest per category
+      const total = byCat[c].length;
+      return `<div class="nl-cat">
+        <h4>${NEARBY_CATEGORIES[c].icon} ${esc(NEARBY_CATEGORIES[c].label)}<span class="count">${total} within ${document.getElementById('nearbyRadius').value} mi</span></h4>
+        ${items.map(p => {
+          const displayName = p.hasName ? esc(p.name) : `Unnamed ${esc(NEARBY_CATEGORIES[p.cat].label.toLowerCase().replace(/s$/,''))}`;
+          return `<div class="nl-item"><span>${displayName} · ${poiLearnMoreHtml(p)}</span><span class="nl-dist">${p.miles.toFixed(2)} mi</span></div>`;
+        }).join('')}
+        ${total > items.length ? `<div class="nl-item"><span class="muted" style="font-size:0.78rem;">+${total - items.length} more on the map</span></div>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+}
+
+async function runNearbySearch(){
+  const input = document.getElementById('nearbyInput');
+  const raw = input.value.trim();
+  if(!raw){ alert('Paste a listing link or type an address first.'); return; }
+  const status = document.getElementById('nearbyStatus');
+  const mapEl = document.getElementById('nearbyMap');
+  const listEl = document.getElementById('nearbyList');
+  status.innerHTML = '<span class="loading"><span class="spinner"></span> Loading map & finding places nearby…</span>';
+  listEl.innerHTML = '';
+
+  try{
+    // If the user pasted a StreetEasy/OpenIgloo URL, try to reconstruct a
+    // human-readable address string from the parsed components before geocoding.
+    const parsed = parseInput(raw);
+    let addressForGeocoder;
+    if(parsed.houseNumber && parsed.street){
+      addressForGeocoder = `${parsed.houseNumber} ${parsed.street}, ${BORO_NAMES[parsed.borough] || 'New York'}, NY`;
+    } else {
+      // treat as a raw address string, but append NYC if the user forgot
+      addressForGeocoder = /new york|nyc|manhattan|brooklyn|queens|bronx|staten/i.test(raw) ? raw : `${raw}, New York, NY`;
+    }
+    // Nominatim geocodes buildings/streets, not individual units — it doesn't
+    // ignore a unit suffix and geocode the building anyway, it just returns
+    // zero results outright (verified live: "123 West 45th Street" finds a
+    // match, "123 West 45th Street Apt 4B" finds nothing). Since typing an
+    // apartment number is completely natural — it's the address on the lease
+    // — strip it before geocoding rather than let the whole search fail on
+    // exactly the input someone touring a specific unit is most likely to type.
+    addressForGeocoder = stripUnitSuffix(addressForGeocoder);
+
+    const [_, hit] = await Promise.all([loadLeaflet(), geocodeAddress(addressForGeocoder)]);
+    nearbyCurrentCoords = {lat: hit.lat, lon: hit.lon};
+
+    // Initialize (or recenter) the map. Keeping one map instance across searches
+    // avoids Leaflet's "Map container is already initialized" error.
+    const L = window.L;
+    if(!nearbyMap){
+      nearbyMap = L.map('nearbyMap').setView([hit.lat, hit.lon], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+      }).addTo(nearbyMap);
+    } else {
+      nearbyMap.setView([hit.lat, hit.lon], 15);
+    }
+    mapEl.classList.add('ready');
+    // Leaflet needs an invalidateSize() after a container becomes visible
+    // (going from display:none to display:block), otherwise the tiles render
+    // as a broken grey grid until the user resizes the window.
+    setTimeout(() => nearbyMap.invalidateSize(), 50);
+
+    // Home marker
+    if(nearbyHomeMarker) nearbyMap.removeLayer(nearbyHomeMarker);
+    nearbyHomeMarker = L.marker([hit.lat, hit.lon], {icon: buildDivIcon(L, 'home', true), zIndexOffset: 1000})
+      .bindPopup(`<strong>${esc(hit.displayName.split(',').slice(0,2).join(','))}</strong>`)
+      .addTo(nearbyMap);
+
+    // POI fetch — only for whichever categories are actually checked right now,
+    // not all 7. A single Overpass query covering everything at once was the
+    // most likely reason searches in dense areas (lower Manhattan, UES) were
+    // timing out: doubling the category count (adding Laundry/Nightlife) made
+    // an already-heavy combined query heavier still. Cached per rounded-
+    // coordinate+radius+category so re-searching the same spot, or toggling a
+    // category back on after it was already fetched once, never re-hits
+    // Overpass for data we already have.
+    const radius = Number(document.getElementById('nearbyRadius').value) || 0.5;
+    nearbyCacheKey = `${hit.lat.toFixed(4)},${hit.lon.toFixed(4)},${radius}`;
+    await ensureNearbyCatsFetched(hit.lat, hit.lon, radius, selectedNearbyCats());
+    renderNearbyMap();
+    renderNearbyList();
+    status.innerHTML = `<span style="color:var(--muted);">Centered on <strong>${esc(hit.displayName.split(',').slice(0,3).join(','))}</strong> · showing places within ${radius} mi.</span>`;
+  }catch(e){
+    console.error(e);
+    status.innerHTML = `<span class="err">⚠ ${esc(e.message || 'Something went wrong.')} — try a more specific address (e.g. "123 West 45th Street, Manhattan").</span>`;
+  }
+}
+
+document.getElementById('nearbyGoBtn').addEventListener('click', runNearbySearch);
+document.getElementById('nearbyInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter') runNearbySearch();
+});
+document.getElementById('nearbyClearBtn').addEventListener('click', () => {
+  document.getElementById('nearbyInput').value = '';
+  document.getElementById('nearbyStatus').innerHTML = '';
+  document.getElementById('nearbyList').innerHTML = '';
+  document.getElementById('nearbyMap').classList.remove('ready');
+  if(nearbyMap){
+    Object.values(nearbyLayers).forEach(lg => nearbyMap.removeLayer(lg));
+    nearbyLayers = {};
+    if(nearbyHomeMarker){ nearbyMap.removeLayer(nearbyHomeMarker); nearbyHomeMarker = null; }
+  }
+  nearbyCurrentCoords = null;
+  nearbyCurrentPois = null;
+  nearbyCacheKey = null;
+});
+// Category toggles: a category already fetched just re-renders from the cache;
+// a newly-checked category not yet fetched (e.g. turning on Parks/Laundry/
+// Nightlife, which start unchecked) fetches only that category on demand.
+document.querySelectorAll('.nearby-toggle input').forEach(cb => {
+  cb.addEventListener('change', async () => {
+    if(!nearbyCurrentCoords || !nearbyCacheKey) return; // no search run yet
+    if(cb.checked){
+      const radius = Number(document.getElementById('nearbyRadius').value) || 0.5;
+      const status = document.getElementById('nearbyStatus');
+      const prevStatus = status.innerHTML;
+      const entry = nearbyPoiCache.get(nearbyCacheKey);
+      const alreadyFetched = entry && entry.cats.has(cb.dataset.cat);
+      if(!alreadyFetched){
+        status.innerHTML = `<span class="loading"><span class="spinner"></span> Loading ${esc(NEARBY_CATEGORIES[cb.dataset.cat].label)}…</span>`;
+        try{
+          await ensureNearbyCatsFetched(nearbyCurrentCoords.lat, nearbyCurrentCoords.lon, radius, [cb.dataset.cat]);
+        }catch(e){
+          status.innerHTML = `<span class="err">⚠ ${esc(e.message || 'Failed to load that category.')}</span>`;
+          cb.checked = false; // toggle back off — nothing to show for it
+          return;
+        }
+        status.innerHTML = prevStatus;
+      }
+    }
+    renderNearbyMap();
+    renderNearbyList();
+  });
+});
+document.getElementById('nearbyRadius').addEventListener('change', () => {
+  // Radius change needs a refetch since it defines Overpass's bounding box.
+  if(nearbyCurrentCoords) runNearbySearch();
+});
