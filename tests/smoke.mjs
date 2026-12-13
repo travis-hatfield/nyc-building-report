@@ -439,12 +439,18 @@ async function testAppScriptsLoad(){
     url: 'http://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(window){
       window.fetch = () => Promise.reject(new Error('offline'));
-      window.matchMedia = () => ({matches:false, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}});
+      // A desktop mouse, so the card-tilt handlers get wired up.
+      window.matchMedia = q => ({matches: q === '(pointer: fine)', addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}});
     }
   });
   await wait(50);
   check('no script errors on load', errors.length === 0 || (console.error(errors.join('\n')), false));
   check('Scout hooks are exposed', typeof dom.window.__nyc?.buildingSummary === 'function');
+  // The pointer leaving the window fires mouseleave with the document as target.
+  // The card-tilt handler used to call closest() on it and throw.
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent('mouseleave'));
+  await wait(10);
+  check('mouse leaving the window throws no error', errors.length === 0 || (console.error(errors.join('\n')), false));
   dom.window.close();
 }
 

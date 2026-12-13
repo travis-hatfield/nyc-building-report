@@ -91,7 +91,9 @@ if(!reduceMotion && finePointer){
     if(!card.dataset.tiltActive) card.dataset.tiltActive = '1';
   }
   function handleLeave(e){
-    const card = e.target.closest('.card');
+    // mouseleave on the document fires with the document itself as target,
+    // which has no closest().
+    const card = e.target.closest && e.target.closest('.card');
     if(!card || !card.dataset.tiltActive) return;
     // Smoothly reset by removing the data attribute (which the CSS gates on)
     // and clearing the tilt props on the next frame so the transition runs
