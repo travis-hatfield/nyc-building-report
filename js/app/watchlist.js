@@ -1,0 +1,373 @@
+// Watchlist: saved addresses, Scout tab hooks, silent rechecks and listing details.
+// Loaded as a plain script by index.html; the order there matters (see README.md).
+"use strict";
+
+// ---------- Watchlist: save/compare candidate addresses across visits ----------
+const WATCHLIST_KEY = 'nycAptWatchlist';
+const watchlistContainer = document.getElementById('watchlistContainer');
+
+function loadWatchlist(){
+  try{ return JSON.parse(localStorage.getItem(WATCHLIST_KEY)) || []; }
+  catch(e){ return []; }
+}
+function persistWatchlist(list){
+  localStorage.setItem(WATCHLIST_KEY, JSON.stringify(list));
+  const n = list.length;
+  document.getElementById('watchlistCount').textContent = n ? `(${n})` : '';
+  if(fbUser) pushToCloud(); // pushToCloud lives in accounts.js, which loads later; safe,
+                            // since fbUser is only set after sign-in, long after every
+                            // app script has run.
+}
+function watchlistId(houseNumber, street, borough){
+  return `${borough}|${houseNumber}|${streetTokens(street).join(' ')}`;
+}
+function addToWatchlist(search){
+  const rowsOf = key => (search.resultsByKey[key] && search.resultsByKey[key].rows) || [];
+  const id = watchlistId(search.houseNumber, search.street, search.borough);
+  const latestBedbug = rowsOf('bedbugs')[0];
+  const existing = loadWatchlist().find(x => x.id === id);
+  const record = {
+    id, houseNumber: search.houseNumber, street: search.street, borough: search.borough,
+    grade: search.gradeInfo.grade, score: search.gradeInfo.score,
+    openViolations: rowsOf('violations').filter(r => r.violationstatus === 'Open').length,
+    evictions: rowsOf('evictions').length,
+    bedbugs: !!(latestBedbug && Number(latestBedbug.infested_dwelling_unit_count) > 0),
+    rent: existing ? existing.rent : null, // preserve any rent the user already typed in, across a recheck
+    listingUrl: existing ? existing.listingUrl : null,
+    scraped: existing ? existing.scraped : null, // cached /api/scrape-listing result for listingUrl, or null
+    savedAt: new Date().toISOString()
+  };
+  const list = loadWatchlist();
+  const existingIdx = list.findIndex(x => x.id === id);
+  if(existingIdx === -1) list.unshift(record); else list[existingIdx] = record;
+  persistWatchlist(list);
+}
+// ---------- Hooks for the Scout tab (js/scout.js) ----------
+// Card summaries use exact street spellings: the wildcard search takes 12s or more on
+// HPD complaints, too slow to run for a list of listings.
+async function buildingSummary(house, street){
+  const forms = streetForms(streetTokens(street)).map(f => `'${soql(f)}'`).join(',');
+  const h = soql(house.toUpperCase());
+  const since = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  const [violations, complaints] = await Promise.all([
+    socrataGet('wvxf-dwi5', new URLSearchParams({
+      '$select':'class,count(*) as n', '$group':'class',
+      '$where':`housenumber='${h}' AND streetname in(${forms}) AND boro='MANHATTAN' AND violationstatus='Open'`})),
+    socrataGet('ygpa-z7cr', new URLSearchParams({
+      '$select':'count(distinct complaint_id) as n',
+      '$where':`house_number='${h}' AND street_name in(${forms}) AND borough='MANHATTAN' AND received_date>'${since}T00:00:00'`}))
+  ]);
+  return {
+    open: violations.rows.reduce((sum, r) => sum + Number(r.n), 0),
+    classC: violations.rows.filter(r => r.class === 'C').reduce((sum, r) => sum + Number(r.n), 0),
+    complaints: Number((complaints.rows[0] || {}).n || 0)
+  };
+}
+function isSaved(house, street){
+  const id = watchlistId(house, street, 'MANHATTAN');
+  return loadWatchlist().some(x => x.id === id);
+}
+// The Watchlist is per building, so an existing entry is never overwritten.
+async function saveFromScout({house, street, price, link}){
+  if(isSaved(house, street)) return true;
+  const id = watchlistId(house, street, 'MANHATTAN');
+  const snap = await silentRecheckOne({houseNumber: house, street, borough: 'MANHATTAN'});
+  if(!snap) return false;
+  if(isSaved(house, street)) return true;
+  persistWatchlist([{
+    id, houseNumber: house, street, borough: 'MANHATTAN',
+    grade: null, score: null, // filled in when the full report is run and saved
+    ...snap, rent: price || null, listingUrl: link || null, scraped: null,
+    savedAt: new Date().toISOString()
+  }, ...loadWatchlist()]);
+  return true;
+}
+window.__nyc = {buildingSummary, isSaved, saveFromScout};
+
+function removeFromWatchlist(id){
+  persistWatchlist(loadWatchlist().filter(x => x.id !== id));
+  renderWatchlistPanel();
+}
+
+// ---------- Silent recheck for saved Watchlist entries ----------
+// When the user opens the Watchlist tab, quietly re-fetch the three core
+// datasets (violations, evictions, bedbugs) for any building that hasn't
+// been checked in 6 hours. If the fresh numbers differ from what was
+// saved, stash the prior snapshot alongside so the row can show a delta
+// badge ("+2 new violations", "grade dropped from B to C"). This is the
+// real answer to "did anything change on the buildings I care about" —
+// no server push needed, just re-run the query the next time they look.
+//
+// Fully silent: failures don't block or notify, and there's no spinner
+// per row (the row still shows its last-known value while the recheck
+// runs in the background).
+const WATCHLIST_RECHECK_TTL_MS = 6 * 60 * 60 * 1000; // 6h
+let _recheckInFlight = false;
+async function silentRecheckOne(item){
+  const ctx = {houseNumber: item.houseNumber, streetTokens: streetTokens(item.street), borough: item.borough};
+  const dsFor = k => DATASETS.find(d => d.key === k);
+  const safe = (k) => fetchDataset(dsFor(k), ctx).then(r => r.rows).catch(() => null);
+  const [vRows, eRows, bRows] = await Promise.all([safe('violations'), safe('evictions'), safe('bedbugs')]);
+  // If any of the three failed, don't stomp the saved snapshot with a
+  // half-computed one — treat the whole recheck as a no-op.
+  if(vRows === null || eRows === null || bRows === null) return null;
+  const openViolations = vRows.filter(r => r.violationstatus === 'Open').length;
+  const evictions = eRows.length;
+  const latestBedbug = bRows[0];
+  const bedbugs = !!(latestBedbug && Number(latestBedbug.infested_dwelling_unit_count) > 0);
+  return {openViolations, evictions, bedbugs};
+}
+async function autoRecheckWatchlist(){
+  if(_recheckInFlight) return;
+  _recheckInFlight = true;
+  try{
+    const list = loadWatchlist();
+    const now = Date.now();
+    const stale = list.filter(item => {
+      const t = new Date(item.checkedAt || item.savedAt).getTime();
+      return isNaN(t) || (now - t) > WATCHLIST_RECHECK_TTL_MS;
+    });
+    if(!stale.length) return;
+    let anyChanged = false;
+    // Sequential (not Promise.all) so we don't hammer Socrata with 5+
+    // parallel queries per dataset if the user has many saved buildings.
+    for(const item of stale){
+      const snap = await silentRecheckOne(item);
+      if(!snap) continue;
+      const fresh = loadWatchlist(); // re-read, another tab may have written
+      const idx = fresh.findIndex(x => x.id === item.id);
+      if(idx === -1) continue;
+      const prev = fresh[idx];
+      const changed = snap.openViolations !== prev.openViolations
+                   || snap.evictions      !== prev.evictions
+                   || snap.bedbugs        !== prev.bedbugs;
+      fresh[idx] = {
+        ...prev,
+        openViolations: snap.openViolations,
+        evictions: snap.evictions,
+        bedbugs: snap.bedbugs,
+        // Snapshot BEFORE the change, so the row can render a delta badge.
+        // Once acknowledged (row clicked or removed), it's cleared.
+        prevSnapshot: changed ? {
+          openViolations: prev.openViolations,
+          evictions: prev.evictions,
+          bedbugs: prev.bedbugs,
+          asOf: prev.checkedAt || prev.savedAt
+        } : prev.prevSnapshot || null,
+        checkedAt: new Date().toISOString()
+      };
+      persistWatchlist(fresh);
+      if(changed) anyChanged = true;
+    }
+    // Re-render only if the user is still looking at the Watchlist. If they
+    // navigated away, the fresh values are stored and will show next time.
+    if(anyChanged && document.getElementById('tab-watchlist')?.classList.contains('active')){
+      renderWatchlistPanel();
+    }
+  } finally { _recheckInFlight = false; }
+}
+function clearWatchlistDelta(id){
+  // Called when the user clicks the delta badge — they've seen the change,
+  // stop showing it. The current values stay; only the "prev" snapshot goes.
+  const list = loadWatchlist();
+  const idx = list.findIndex(x => x.id === id);
+  if(idx === -1 || !list[idx].prevSnapshot) return;
+  list[idx] = {...list[idx], prevSnapshot: null};
+  persistWatchlist(list);
+  renderWatchlistPanel();
+}
+function updateWatchlistRent(id, rentValue){
+  const list = loadWatchlist();
+  const item = list.find(x => x.id === id);
+  if(!item) return;
+  const n = Number(rentValue);
+  item.rent = (rentValue === '' || isNaN(n) || n < 0) ? null : n;
+  persistWatchlist(list); // silent — no re-render, so the input keeps focus while typing
+}
+
+// ---------- Best-effort listing detail extraction (Watchlist "Listing" column) ----------
+// Backed by the api/scrape-listing serverless function — see that file for the full
+// explanation of what it does and why it has to run server-side. Reliability varies a
+// LOT by site: verified directly before shipping this — StreetEasy, Zillow,
+// Apartments.com, and RentHop all returned either a 403 or a JS-challenge shell with
+// no usable data even with a realistic browser User-Agent, while OpenIgloo's pages
+// came back with real content. This is NOT a bug when a major site fails — it's
+// exactly the outcome flagged before building this, and the UI says so rather than
+// implying every site works equally well.
+function setWatchlistListingUrl(id, url){
+  const list = loadWatchlist();
+  const item = list.find(x => x.id === id);
+  if(!item) return;
+  const trimmed = (url || '').trim();
+  item.listingUrl = trimmed || null;
+  item.scraped = null; // new URL invalidates whatever was cached for the old one
+  persistWatchlist(list);
+  renderWatchlistPanel();
+  if(trimmed) fetchListingDetails(id);
+}
+async function fetchListingDetails(id){
+  const list = loadWatchlist();
+  const item = list.find(x => x.id === id);
+  if(!item || !item.listingUrl) return;
+  item.scraped = {loading: true};
+  persistWatchlist(list);
+  renderWatchlistPanel();
+  try{
+    const res = await fetch(`/api/scrape-listing?url=${encodeURIComponent(item.listingUrl)}`);
+    const data = await res.json();
+    const fresh = loadWatchlist();
+    const freshItem = fresh.find(x => x.id === id);
+    if(!freshItem || freshItem.listingUrl !== item.listingUrl) return; // URL changed again while this was in flight
+    freshItem.scraped = data.ok
+      ? {ok:true, title:data.title, image:data.image, price:data.price, beds:data.beds, sqft:data.sqft, source:data.source, fetchedAt:data.fetchedAt}
+      : {ok:false, error: data.error || 'Could not extract details from this listing.'};
+    // Auto-fill Monthly Rent from the extracted price, but only if the user
+    // hasn't already typed one in — a scraped number shouldn't silently
+    // overwrite a rent they entered on purpose (e.g. a negotiated figure).
+    if(data.ok && data.price && freshItem.rent == null){
+      const n = Number(String(data.price).replace(/[^0-9.]/g, ''));
+      if(!isNaN(n) && n > 0) freshItem.rent = n;
+    }
+    persistWatchlist(fresh);
+    renderWatchlistPanel();
+  }catch(e){
+    const fresh = loadWatchlist();
+    const freshItem = fresh.find(x => x.id === id);
+    if(freshItem && freshItem.listingUrl === item.listingUrl){
+      freshItem.scraped = {ok:false, error: 'Network error reaching the extraction service.'};
+      persistWatchlist(fresh);
+      renderWatchlistPanel();
+    }
+  }
+}
+// Comparison table so candidates can be judged side by side rather than scrolling
+// through separate cards. Monthly rent is the one field with no public source —
+// it's typed in here purely for the user's own comparison.
+function renderWatchlistPanel(){
+  const list = loadWatchlist();
+  if(!list.length){
+    watchlistContainer.innerHTML = `<div class="card"><p class="empty">No saved addresses yet. Search an address in "Check an Address" and click "⭐ Save to Watchlist" to start comparing candidates.</p></div>`;
+    return;
+  }
+  // Best-in-column detection — only meaningful with 2+ saved buildings.
+  // A "best" is the objectively better value on each dimension: highest
+  // score, fewest open violations, fewest evictions, no bedbugs, cheapest
+  // rent. Ties count (all tied entries win the badge), and we skip the
+  // badge entirely on 1-item lists (there's no comparison to make).
+  const rentValues  = list.map(i => i.rent).filter(r => r != null && r > 0);
+  const cheapestRent = rentValues.length ? Math.min(...rentValues) : null;
+  const bestScore    = list.length > 1 ? Math.max(...list.map(i => i.score ?? -1)) : null;
+  const fewestViol   = list.length > 1 ? Math.min(...list.map(i => i.openViolations ?? Infinity)) : null;
+  const fewestEvict  = list.length > 1 ? Math.min(...list.map(i => i.evictions ?? Infinity)) : null;
+  const winnerBadge  = ' <span class="cmp-best" title="Best in this column across your Watchlist">★ best</span>';
+
+  // Delta badge helper: renders "+N since [date]" next to a value that
+  // grew from a prior recheck snapshot. Clicking it dismisses the badge
+  // (via the delegated .cmp-delta click handler below).
+  const deltaBadge = (item, field, curr, wasHigher) => {
+    const prev = item.prevSnapshot && item.prevSnapshot[field];
+    if(prev == null) return '';
+    const asOf = item.prevSnapshot.asOf ? fmtDate(item.prevSnapshot.asOf) : '';
+    if(field === 'bedbugs'){
+      if(curr && !prev) return ` <span class="cmp-delta bad" data-id="${esc(item.id)}" title="New bedbug filing since ${esc(asOf)} — click to dismiss">🆕 new</span>`;
+      return '';
+    }
+    const diff = curr - prev;
+    if(diff === 0) return '';
+    const tone = wasHigher(diff) ? 'bad' : 'good';
+    const sign = diff > 0 ? '+' : '';
+    return ` <span class="cmp-delta ${tone}" data-id="${esc(item.id)}" title="Changed by ${sign}${diff} since ${esc(asOf)} — click to dismiss">${sign}${diff}</span>`;
+  };
+
+  const rows = list.map(item => `
+      <tr>
+        <td class="cmp-addr">${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
+        <td>${item.grade ? `<span class="grade-badge grade-${item.grade}"><span class="letter">${item.grade}</span></span> ${item.score}/100${bestScore != null && item.score === bestScore ? winnerBadge : ''}` : '<span class="muted">Not graded yet</span>'}</td>
+        <td class="${item.openViolations>0?'status-open':'status-closed'}">${item.openViolations}${deltaBadge(item, 'openViolations', item.openViolations, d => d>0)}${fewestViol != null && item.openViolations === fewestViol ? winnerBadge : ''}</td>
+        <td class="${item.evictions>0?'status-open':'status-closed'}">${item.evictions}${deltaBadge(item, 'evictions', item.evictions, d => d>0)}${fewestEvict != null && item.evictions === fewestEvict ? winnerBadge : ''}</td>
+        <td>${item.bedbugs ? '🐛 Yes' : `✅ No${list.length > 1 ? winnerBadge : ''}`}${deltaBadge(item, 'bedbugs', item.bedbugs, d => true)}</td>
+        <td>
+          <input type="number" class="cmp-rent" data-id="${esc(item.id)}" min="0" placeholder="$/mo" value="${item.rent != null ? item.rent : ''}">
+          ${item.rent != null && item.rent === cheapestRent && rentValues.length > 1 ? winnerBadge : ''}
+        </td>
+        <td class="cmp-listing">${renderCmpListingCell(item)}</td>
+        <td class="muted">${fmtDate(item.savedAt)}</td>
+        <td class="cmp-actions">
+          <button type="button" class="secondary recheck-btn" data-id="${esc(item.id)}" title="Recheck this address">🔄</button>
+          <button type="button" class="secondary remove-btn" data-id="${esc(item.id)}" title="Remove">🗑️</button>
+        </td>
+      </tr>`).join('');
+
+  watchlistContainer.innerHTML = `<div class="card full">
+      ${cardHead('⭐', 4, `<div class="section-title"><h2>My Watchlist</h2><span class="badge">${list.length} saved</span></div>`)}
+      <p class="hint">Compare candidates side by side. Add a monthly rent per address to compare cost too — it's just for your own reference, not pulled from any listing.</p>
+      <p class="hint">Paste a listing URL in the "Listing" column to pull its photo/price/beds automatically where the site allows it — Monthly Rent auto-fills from the extracted price too (only if you haven't already typed one in). This is genuinely best-effort: verified directly against each site — OpenIgloo tends to return real data, but StreetEasy, Zillow, Apartments.com, and RentHop actively block automated requests (some return a "not found" page, others a blank shell with nothing to extract), so "couldn't extract" on those is the expected, common outcome, not a bug. Never guaranteed accurate — always confirm on the actual listing page.</p>
+      <div class="cmp-table-wrap">
+        <table class="cmp-table">
+          <thead><tr><th>Address</th><th>Grade</th><th>Open violations</th><th>Evictions</th><th>Bedbugs</th><th>Monthly rent</th><th>Listing</th><th>Saved</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function renderCmpListingCell(item){
+  if(!item.listingUrl){
+    return `<button type="button" class="secondary add-listing-btn" data-id="${esc(item.id)}" style="font-size:0.78rem; padding:5px 10px;">+ Add link</button>`;
+  }
+  const s = item.scraped;
+  const removeBtn = `<button type="button" class="secondary remove-listing-btn" data-id="${esc(item.id)}" title="Remove listing link" style="padding:3px 7px; font-size:0.72rem;">✕</button>`;
+  if(!s){ // saved from the Scout tab: StreetEasy blocks scraping, so just link to it
+    return `<a href="${esc(item.listingUrl)}" target="_blank" rel="noopener">View listing ↗</a> ${removeBtn}`;
+  }
+  if(s.loading){
+    return `<span class="loading" style="padding:0;"><span class="spinner"></span></span> ${removeBtn}`;
+  }
+  if(!s.ok){
+    return `<span class="cmp-listing-fail" title="${esc(s.error||'')}">⚠ Couldn't extract</span>
+        <div style="margin-top:4px; display:flex; gap:4px;">
+          <a href="${esc(item.listingUrl)}" target="_blank" rel="noopener" class="secondary" style="font-size:0.72rem; padding:3px 7px; border-radius:8px; border:1px solid var(--border); text-decoration:none;">View ↗</a>
+          ${removeBtn}
+        </div>`;
+  }
+  const details = [s.price, s.beds != null ? `${s.beds} BR` : null, s.sqft != null ? `${s.sqft} ft²` : null].filter(Boolean).join(' · ');
+  return `
+      <div class="cmp-listing-card">
+        ${s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy">` : ''}
+        <div class="cmp-listing-info">
+          ${details ? `<div class="cmp-listing-price">${esc(details)}</div>` : ''}
+          <a href="${esc(item.listingUrl)}" target="_blank" rel="noopener">View listing ↗</a>
+        </div>
+      </div>
+      ${removeBtn}`;
+}
+watchlistContainer.addEventListener('click', e => {
+  const delta = e.target.closest('.cmp-delta');
+  if(delta){ clearWatchlistDelta(delta.dataset.id); return; }
+  const removeBtn = e.target.closest('.remove-btn');
+  if(removeBtn){ removeFromWatchlist(removeBtn.dataset.id); return; }
+  const recheckBtn = e.target.closest('.recheck-btn');
+  if(recheckBtn){
+    const item = loadWatchlist().find(x => x.id === recheckBtn.dataset.id);
+    if(!item) return;
+    switchTab('check');
+    document.getElementById('houseNumber').value = item.houseNumber;
+    document.getElementById('streetName').value = item.street;
+    document.getElementById('borough').value = item.borough;
+    runSearch();
+    return;
+  }
+  const addListingBtn = e.target.closest('.add-listing-btn');
+  if(addListingBtn){
+    const url = window.prompt('Paste a listing URL (StreetEasy, OpenIgloo, Zillow, etc.):');
+    if(url && url.trim()) setWatchlistListingUrl(addListingBtn.dataset.id, url.trim());
+    return;
+  }
+  const removeListingBtn = e.target.closest('.remove-listing-btn');
+  if(removeListingBtn){ setWatchlistListingUrl(removeListingBtn.dataset.id, ''); return; }
+});
+watchlistContainer.addEventListener('change', e => {
+  const rentInput = e.target.closest('.cmp-rent');
+  if(rentInput) updateWatchlistRent(rentInput.dataset.id, rentInput.value);
+});
+persistWatchlist(loadWatchlist()); // paint the (n) count on load without touching stored data

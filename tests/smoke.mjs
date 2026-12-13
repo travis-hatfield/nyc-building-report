@@ -18,17 +18,22 @@
  * — that's exactly the kind of regression this is meant to catch next time.
  */
 import { JSDOM } from 'jsdom';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// The app's code lives in js/app.js, which jsdom won't fetch. Inline it at the end of
-// <body> so it runs after the DOM exists, as the `defer` attribute does in a browser.
-const appJs = readFileSync(join(__dirname, '..', 'js', 'app.js'), 'utf8');
-const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8')
+// The app's code lives in js/app/*.js, which jsdom won't fetch. Inline each file, in the
+// order index.html loads them, at the end of <body> so they run after the DOM exists, as
+// the `defer` attribute does in a browser. Each stays its own <script>, as in the page.
+const indexHtml = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+const appFiles = [...indexHtml.matchAll(/<script src="\/(js\/app\/[^"?]+)[^"]*"[^>]*><\/script>/g)].map(m => m[1]);
+const appScripts = appFiles
+  .map(f => `<script>${readFileSync(join(__dirname, '..', f), 'utf8').replace(/<\/script/gi, '<\\/script')}</script>`)
+  .join('\n');
+const html = indexHtml
   .replace(/<script src="\/js\/[^"]*"[^>]*><\/script>/g, '')
-  .replace('</body>', () => `<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script></body>`);
+  .replace('</body>', () => `${appScripts}</body>`);
 
 let pass = 0, fail = 0;
 function check(name, cond){
@@ -420,7 +425,31 @@ async function testRetryButton(){
   check('retry succeeds and renders the case-file view', sec.querySelector('.body').innerHTML.includes('case-file'));
 }
 
+// js/app/ is split into plain scripts that share one global scope, so a file left out
+// of index.html, or a load-time error in any of them, breaks the whole page.
+async function testAppScriptsLoad(){
+  console.log('\nApp scripts load');
+  const onDisk = readdirSync(join(__dirname, '..', 'js', 'app')).filter(f => f.endsWith('.js')).sort();
+  check('index.html loads every js/app file', JSON.stringify(appFiles.map(f => f.split('/').pop()).sort()) === JSON.stringify(onDisk));
+  const errors = [];
+  const { VirtualConsole } = await import('jsdom');
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => errors.push(String(e && (e.detail || e.message || e))));
+  const dom = new JSDOM(html, {
+    url: 'http://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(window){
+      window.fetch = () => Promise.reject(new Error('offline'));
+      window.matchMedia = () => ({matches:false, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}});
+    }
+  });
+  await wait(50);
+  check('no script errors on load', errors.length === 0 || (console.error(errors.join('\n')), false));
+  check('Scout hooks are exposed', typeof dom.window.__nyc?.buildingSummary === 'function');
+  dom.window.close();
+}
+
 (async () => {
+  await testAppScriptsLoad();
   await testAddressMatching();
   await testDobYearFilter();
   await testGlobalYearFilter();

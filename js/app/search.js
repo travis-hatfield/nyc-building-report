@@ -1,0 +1,761 @@
+// Main building search: runSearch, input wiring and stat-card drill-down.
+// Loaded as a plain script by index.html; the order there matters (see README.md).
+"use strict";
+
+// ---------- Main search flow ----------
+const resultsEl = document.getElementById('results');
+const searchBtn = document.getElementById('searchBtn');
+let currentSearch = null; // snapshot of the most recent completed search, for "Save to Watchlist"
+
+async function runSearch(){
+  const houseNumber = document.getElementById('houseNumber').value.trim();
+  const streetRaw = document.getElementById('streetName').value.trim();
+  const borough = document.getElementById('borough').value;
+  const daysOnMarket = document.getElementById('daysOnMarket').value.trim();
+
+  if(!houseNumber || !streetRaw){
+    alert('Please enter both a house number and a street name.');
+    return;
+  }
+  if(!borough){
+    alert('Please select a borough — the public datasets are borough-specific.');
+    return;
+  }
+
+  const ctx = {houseNumber, streetTokens: streetTokens(streetRaw), borough};
+  const wowUrl = `https://whoownswhat.justfix.org/en/address/${encodeURIComponent(borough)}/${encodeURIComponent(houseNumber)}/${encodeURIComponent(ctx.streetTokens.join(' '))}`;
+
+  // Live rental listings are proprietary (StreetEasy/Zillow/etc. have no open API and
+  // block scraping), so we can't pull them inline like the NYC Open Data sections.
+  // Instead we build deep links that open each site's page for THIS building, pre-filled
+  // with the address, so the user lands on the live inventory in one click.
+  const seBoroTok = {MANHATTAN:'new_york', BROOKLYN:'brooklyn', QUEENS:'queens', BRONX:'bronx', 'STATEN ISLAND':'staten-island'}[borough] || 'new_york';
+  const cityForBoro = {MANHATTAN:'New York', BROOKLYN:'Brooklyn', QUEENS:'Queens', BRONX:'Bronx', 'STATEN ISLAND':'Staten Island'}[borough] || 'New York';
+  const streetSlug = ctx.streetTokens.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const hnSlug = houseNumber.toLowerCase().trim();
+  const addrString = `${houseNumber} ${streetRaw}, ${cityForBoro}, NY`;
+  const listingLinks = {
+    streeteasy: `https://streeteasy.com/building/${hnSlug}-${streetSlug}-${seBoroTok}`,
+    zillow: `https://www.zillow.com/homes/${encodeURIComponent(addrString)}_rb/`,
+    openigloo: `https://www.openigloo.com/listings`,
+    google: `https://www.google.com/search?q=${encodeURIComponent(addrString + ' apartments for rent')}`
+  };
+
+  searchBtn.disabled = true;
+  searchBtn.textContent = 'Searching…';
+  startFunFactTicker();
+  resultsEl.classList.add('show');
+  resultsEl.innerHTML = `
+      <!-- Apple-style hero: address, subhead, rating line, primary CTA + text link. Grade
+           details populate later once fetchDataset resolves — grade badge lives in the
+           top-links row below to keep the existing DOM contract that renderGradeBadge
+           depends on, but a hero-scale slot up here mirrors it visually. -->
+      <div class="report-hero">
+        ${heroSkylineSvg()}
+        <p class="eyebrow">Building report</p>
+        <h1 class="hero-title">${esc(houseNumber)} ${esc(streetRaw)}.</h1>
+        <p class="hero-sub">Everything the public record says about this building, in one place.</p>
+        <div class="rating-line">
+          <span>${esc(BORO_NAMES[borough]||borough)}</span>
+          <span class="dot"></span>
+          <span id="heroGradeLine">Rating loading…</span>
+          <span class="dot"></span>
+          <span>Compiled ${new Date().toLocaleDateString('en-US',{year:'numeric', month:'short', day:'numeric'})}</span>
+        </div>
+        <div class="hero-ctas">
+          <button id="heroSaveBtn" type="button">Save to Watchlist</button>
+          <button id="heroShareBtn" class="cta-text" type="button">Share this report <span class="chev">›</span></button>
+          <button id="heroScrollBtn" class="cta-text" type="button">Read the full report <span class="chev">›</span></button>
+        </div>
+      </div>
+
+      <!-- Grade canvas: compact ring gauge (SVG, filled in once gradeInfo
+           resolves) with the letter/score overlaid at its center via CSS
+           grid stacking — same #gradeCanvasLetter/Score/Blurb ids and
+           plain textContent/className updates the JS below has always
+           used, just visually smaller and paired with a graphic instead
+           of one glyph alone in a sea of padding. -->
+      <div class="grade-canvas reveal" id="gradeCanvas" style="display:none;">
+        <p class="eyebrow">Rating</p>
+        <div class="grade-disc" id="gradeDisc">
+          <div class="grade-disc-ring" id="gradeCanvasRing"></div>
+          <div class="grade-disc-center">
+            <div class="letter-huge" id="gradeCanvasLetter">?</div>
+            <div class="score-line"><span id="gradeCanvasScore">–</span><small>/100</small></div>
+          </div>
+        </div>
+        <p class="score-blurb" id="gradeCanvasBlurb">Compiling the record from HPD, DOB, DOI, and NYC 311.</p>
+      </div>
+
+      <div class="card full">
+        <!-- Slim actions row — Print is unique (not in the hero), commute/parks chips
+             carry live data. The hero above already covers Save + Share, and the
+             giant grade canvas / hero rating line covers grade — so those old chips
+             (gradeBadgeSlot, saveWatchlistBtn, shareReportBtn) are kept hidden here
+             via CSS so the JS that populates them stays intact, but no visual
+             duplication for the reader. -->
+        <div class="top-links top-links-slim">
+          <span id="gradeBadgeSlot" hidden></span>
+          <button id="saveWatchlistBtn" class="secondary" type="button" hidden>Save to Watchlist</button>
+          <button id="shareReportBtn" class="secondary" type="button" hidden>Share</button>
+          <button id="printReportBtn" class="secondary" type="button" title="Open browser Print dialog (use 'Save as PDF' for a clean PDF)">Print / PDF</button>
+          <span id="parksLinkSlot"></span>
+          <span id="commuteChipSlot"></span>
+        </div>
+        <div class="global-year-row">
+          <label for="globalYearFilter">Show records from</label>
+          <select id="globalYearFilter">${buildGlobalYearOptionsHtml()}</select>
+          <span class="hint" style="margin:0;">— applies the same cutoff to every section below at once (Violations, Complaints, 311, Permits, etc.), instead of setting each one individually.</span>
+        </div>
+      </div>
+      <!-- External sources block — 6 links to other city + civic-tech tools that
+           complement the report. Collapsed by default so they don't compete with
+           the hero for attention; expanded when the user actually wants them. -->
+      <div class="card full external-sources">
+        <details>
+          <summary>Search this address on other sites <span class="ext-caret" aria-hidden="true">›</span></summary>
+          <div class="ext-links">
+            <a href="${wowUrl}" target="_blank" rel="noopener">Who Owns What — portfolio, rent-stab &amp; sale history ↗</a>
+            <a href="https://hpdonline.nyc.gov/hpdonline/" target="_blank" rel="noopener">HPD Online ↗</a>
+            <a href="https://a810-bisweb.nyc.gov/bisweb/bispi00.jsp" target="_blank" rel="noopener">DOB NOW / BIS ↗</a>
+            <a href="https://www.landlordwatchlist.com/everylandlord" target="_blank" rel="noopener">Public Advocate's Worst Landlord Watchlist ↗</a>
+            <a href="https://www.localize.city/" target="_blank" rel="noopener">Localize.city — permits &amp; construction ↗</a>
+            <a href="https://www.floodhelpny.org/" target="_blank" rel="noopener">FloodHelpNY — flood risk ↗</a>
+          </div>
+          <p class="hint" style="margin-top:10px;">Tip: once you know the owner's name below (see "Registered Owner / Managing Agent"), Ctrl+F for it on the Watchlist page, or search it directly on <a href="https://whoownswhat.justfix.org/en/" target="_blank" rel="noopener">Who Owns What</a> to see every building tied to them.</p>
+        </details>
+      </div>
+      <div id="worstLandlordSlot"></div>
+      <div id="rentStabSlot"></div>
+
+      <!-- Composite Livability Score: one weighted 0-100 number rolling up
+           Building Health, Safety, Transit, Amenities, Noise, and Wellness —
+           each category expandable to show the underlying data, same spirit
+           as the Building Grade above but covering everything, not just
+           HPD/DOB/eviction records. Waits on both the building grade (needs
+           every dataset) and the coords-dependent transit/amenity fetches,
+           whichever finishes last. -->
+      <div class="card" id="sec-livability">
+        ${cardHead('📊', 3, '<div class="section-title"><h2>Livability Score</h2></div>')}
+        <div class="body">${loadingBlock('the livability score (building health, safety, transit, amenities, noise, wellness)')}</div>
+      </div>
+
+      <!-- New section order surfaces value-first: Red Flags summary → the full
+           records (violations, DOB complaints, other datasets) → ownership → then
+           utility/context (listing sites, transit, tax records, flood zone). Old
+           order had Current Listings above Red Flags which pushed the most
+           important information five cards down. -->
+      <div class="card" id="sec-redflags">
+        ${cardHead('🚩', 5, '<div class="section-title"><h2>Possible Red Flags</h2></div>')}
+        <div class="body">${loadingBlock('for red flags')}</div>
+      </div>
+      ${DATASETS.map(ds => {
+        // Violations + DOB Complaints get the "Case File" treatment: a doc-style
+        // head (serif title, no emoji, tracked source tag) instead of the emoji
+        // header the rest of the report still uses — see design review. Icon
+        // badges are deliberately skipped there too, same reasoning.
+        const isCaseFile = ds.key === 'violations' || ds.key === 'dobComplaints';
+        const cardClass = isCaseFile ? 'card case-file-card' : 'card';
+        const AGENCY_HUE = {HPD:1, DOB:2, '311':3, DOI:5, DOHMH:6};
+        const head = isCaseFile
+          ? `<div class="section-title cf-head"><span class="eyebrow-label">${esc(ds.agency)} source</span><h2>${esc(ds.label)}</h2></div>`
+          : cardHead(ds.icon, AGENCY_HUE[ds.agency] || 1, `<div class="section-title"><span class="eyebrow-label">${esc(ds.agency)}</span><h2>${esc(ds.label)}</h2></div>`);
+        return `<div class="${cardClass}" id="sec-${ds.key}">${head}<div class="body">${loadingBlock(ds.label)}</div></div>`;
+      }).join('')}
+      <div class="card" id="sec-contacts">
+        ${cardHead('📇', 1, '<div class="section-title"><span class="eyebrow-label">HPD</span><h2>Registered Owner / Managing Agent</h2></div>')}
+        <div class="body"><p class="empty">Waiting for registration lookup…</p></div>
+      </div>
+      <div class="card" id="sec-listings">
+        ${cardHead('🏙️', 7, '<div class="section-title"><h2>Current Listings for This Building</h2></div>')}
+        <div class="top-links" style="margin-top:0;">
+          <a href="${listingLinks.streeteasy}" target="_blank" rel="noopener">StreetEasy — this building ↗</a>
+          <a href="${listingLinks.zillow}" target="_blank" rel="noopener">Zillow — rentals here ↗</a>
+          <a href="${listingLinks.openigloo}" target="_blank" rel="noopener">OpenIgloo — browse listings ↗</a>
+          <a href="${listingLinks.google}" target="_blank" rel="noopener">All sites (Google) ↗</a>
+        </div>
+        <p class="hint" style="margin-top:10px;">These open the live listing pages for <strong>${esc(houseNumber)} ${esc(streetRaw)}</strong> in a new tab — actual availability lives on those sites (no public API exists to show it here). If StreetEasy's building link 404s, the "All sites" search will still surface every current listing.</p>
+      </div>
+      <div class="card" id="sec-transit">
+        ${cardHead('🚇', 1, '<div class="section-title"><span class="eyebrow-label">MTA / NYPD</span><h2>Transit &amp; Safety</h2></div>')}
+        <div class="body">${loadingBlock('transit and safety data')}</div>
+      </div>
+      <div class="card" id="sec-exemptions">
+        ${cardHead('💰', 6, '<div class="section-title"><span class="eyebrow-label">DOF</span><h2>Tax Exemptions &amp; Rent Stabilization</h2></div>')}
+        <div class="body">${loadingBlock('tax exemption records')}</div>
+      </div>
+      <div class="card" id="sec-floodzone">
+        ${cardHead('🌊', 3, '<div class="section-title"><span class="eyebrow-label">FEMA</span><h2>Flood Zone</h2></div>')}
+        <div class="body">${loadingBlock('FEMA flood zone data')}</div>
+      </div>
+      <div class="card" id="sec-wow">
+        ${cardHead('🏢', 2, '<div class="section-title"><span class="eyebrow-label">JustFix</span><h2>Landlord Portfolio</h2></div>')}
+        <div class="body">${loadingBlock('landlord portfolio data')}</div>
+      </div>
+      <div class="card" id="sec-sun">
+        ${cardHead('☀️', 4, '<div class="section-title"><span class="eyebrow-label">Astronomical</span><h2>Daylight &amp; Sun Exposure</h2></div>')}
+        <div class="body">${loadingBlock('daylight profile')}</div>
+      </div>
+      <div class="disclaimer">
+        Address matching against city datasets is approximate (abbreviations, hyphenated numbers, and duplicate street names can cause mismatches). Always confirm findings using the source links before relying on them.
+      </div>
+    `;
+
+  let latestRegId = null;
+  const resultsByKey = {};
+
+  // Livability Score inputs arrive from two independent async paths (the
+  // full dataset settle for building health/noise, the coords-dependent
+  // transit/amenity fetch for everything else) — whichever finishes last
+  // triggers the render. 'unavailable' (string, not null) distinguishes
+  // "we checked and there's nothing" from "hasn't resolved yet".
+  let livabilityGradeData = null;   // {gradeInfo, resultsByKey} once set
+  let livabilityCoordsData = null;  // {subwayResult, crimeResult, crashResult, amenityResult} | 'unavailable'
+  function maybeRenderLivabilityScore(){
+    if(livabilityGradeData === null || livabilityCoordsData === null) return; // still waiting on one side
+    const body = document.querySelector('#sec-livability .body');
+    if(!body) return;
+    const result = computeLivabilityScore(livabilityGradeData, livabilityCoordsData);
+    body.innerHTML = renderLivabilityScore(result);
+  }
+
+  // Pulled out of the Promise.all loop so a single failed dataset (rate limit,
+  // network blip) can be retried on its own via the button in errBlock, instead
+  // of forcing a full address re-search. Note: a retry only updates that one
+  // card's own display — it doesn't retroactively recompute the building grade,
+  // red flags, or anything else that already ran off the first (failed) fetch.
+  // That's an intentional scope limit, not an oversight: those all run once,
+  // synchronously, right after every dataset settles, and re-running that whole
+  // cascade from a single-section retry would risk other subtle inconsistencies
+  // for a fairly rare case (most failures are transient and the retry succeeds).
+  async function loadDatasetSection(ds){
+    const body = document.querySelector(`#sec-${ds.key} .body`);
+    body.innerHTML = loadingBlock(ds.label);
+    try{
+      const {rows, url} = await fetchDataset(ds, ctx);
+      resultsByKey[ds.key] = {rows, url};
+      if(ds.registrationIdField && !latestRegId){
+        const withReg = rows.find(r => r[ds.registrationIdField] && r[ds.registrationIdField] !== '0');
+        if(withReg) latestRegId = withReg[ds.registrationIdField];
+      }
+      const truncated = rows.length === ds.limit ? truncationWarning(ds) : '';
+      body.innerHTML = ds.render(rows) + truncated + sourceLinks(ds.landing, url);
+    }catch(e){
+      body.innerHTML = errBlock(e.message, ds.key) + `<div class="src-links"><a href="${ds.landing}" target="_blank" rel="noopener">Open dataset on NYC Open Data ↗</a></div>`;
+    }
+  }
+  // Track per-dataset promises so coord/BBL-dependent work (transit, flood,
+  // sun, exemptions, landlord portfolio) can fire the MOMENT its source
+  // dataset resolves instead of waiting for all 9 datasets to settle. In
+  // practice this shaves 15–30 seconds off perceived load time — the 311
+  // dataset is usually the slowest by an order of magnitude, and it was
+  // previously blocking flood/exemptions/portfolio/sun from starting.
+  const perKey = {};
+  DATASETS.forEach(ds => { perKey[ds.key] = loadDatasetSection(ds); });
+  const allDatasetsSettled = Promise.all(Object.values(perKey));
+
+  // Kick off coord- and BBL-dependent work in parallel with the datasets.
+  // Each fires as soon as ANY source dataset that carries the value
+  // resolves — so if violations comes back in 800ms, transit/flood/sun
+  // start immediately, even though 311 might still be running.
+  const _waitForFirst = (sources, extract) => new Promise((resolve, reject) => {
+    let done = false;
+    const check = () => {
+      if(done) return;
+      const v = extract();
+      if(v){ done = true; resolve(v); }
+    };
+    const srcPromises = sources.map(k => perKey[k]).filter(Boolean);
+    srcPromises.forEach(p => p.finally(check));
+    // Backstop: if every source dataset settles without producing a value,
+    // fall back to waiting on the FULL settled set (a dataset outside our
+    // "usual sources" list might still carry the value), then reject if
+    // that doesn't yield anything either.
+    Promise.all(srcPromises).finally(() => {
+      if(done) return;
+      allDatasetsSettled.finally(() => {
+        if(done) return;
+        const v = extract();
+        if(v){ done = true; resolve(v); }
+        else { done = true; reject(new Error('No source dataset carried the required value.')); }
+      });
+    });
+  });
+  const coordsPromise = _waitForFirst(
+    ['violations','hpdComplaints','bedbugs','threeOneOne'],
+    () => getBuildingCoords(resultsByKey)
+  );
+  const bblPromise = _waitForFirst(
+    ['violations','hpdComplaints','bedbugs','registrations'],
+    () => getBuildingBbl(resultsByKey)
+  );
+
+  // Fire coord-dependent sections the moment coords are available. Each is
+  // independent — a failure in one doesn't hold up the others.
+  coordsPromise.then(coords => {
+    const transitBody = document.querySelector('#sec-transit .body');
+    if(transitBody){
+      document.getElementById('parksLinkSlot').innerHTML =
+        `<a href="https://www.google.com/maps/search/parks/@${coords.lat},${coords.lon},15z" target="_blank" rel="noopener">Find nearby parks ↗</a>`;
+      renderCommuteChip(coords);
+      Promise.allSettled([fetchNearestSubwayStations(coords), fetchCrimeSnapshot(coords), fetchCrashSnapshot(coords), fetchLivabilityAmenities(coords)])
+        .then(([subwayResult, crimeResult, crashResult, amenityResult]) => {
+          transitBody.innerHTML = renderTransitSafety(coords, subwayResult, crimeResult, crashResult, amenityResult);
+          livabilityCoordsData = {subwayResult, crimeResult, crashResult, amenityResult};
+          maybeRenderLivabilityScore();
+        });
+    }
+    const floodBody = document.querySelector('#sec-floodzone .body');
+    if(floodBody){
+      fetchFloodZone(coords)
+        .then(value => { floodBody.innerHTML = renderFloodZone(coords, {status:'fulfilled', value}); })
+        .catch(reason => { floodBody.innerHTML = renderFloodZone(coords, {status:'rejected', reason}); });
+    }
+    const sunBody = document.querySelector('#sec-sun .body');
+    if(sunBody){
+      fetchSunProfile(coords)
+        .then(value => { sunBody.innerHTML = renderSunProfile(coords, {status:'fulfilled', value}); })
+        .catch(reason => { sunBody.innerHTML = renderSunProfile(coords, {status:'rejected', reason}); });
+    }
+  }).catch(() => {
+    // No coords found in any dataset — render the empty-state for each.
+    const transitBody = document.querySelector('#sec-transit .body');
+    if(transitBody) transitBody.innerHTML = renderTransitSafety(null);
+    const floodBody = document.querySelector('#sec-floodzone .body');
+    if(floodBody) floodBody.innerHTML = renderFloodZone(null);
+    const sunBody = document.querySelector('#sec-sun .body');
+    if(sunBody) sunBody.innerHTML = renderSunProfile(null);
+    livabilityCoordsData = 'unavailable';
+    maybeRenderLivabilityScore();
+  });
+
+  // Fire BBL-dependent sections the moment a BBL is available.
+  bblPromise.then(bbl => {
+    const exemptionsBody = document.querySelector('#sec-exemptions .body');
+    if(exemptionsBody){
+      fetchTaxExemptions(bbl)
+        .then(value => {
+          const result = {status:'fulfilled', value};
+          exemptionsBody.innerHTML = renderTaxExemptions(bbl, result);
+          document.getElementById('rentStabSlot').innerHTML = renderRentStabBanner(bbl, result);
+        })
+        .catch(reason => { exemptionsBody.innerHTML = renderTaxExemptions(bbl, {status:'rejected', reason}); });
+    }
+    const wowBody = document.querySelector('#sec-wow .body');
+    if(wowBody){
+      fetchWowPortfolio(bbl)
+        .then(value => { wowBody.innerHTML = renderWowPortfolio(bbl, {status:'fulfilled', value}, wowUrl); })
+        .catch(reason => { wowBody.innerHTML = renderWowPortfolio(bbl, {status:'rejected', reason}, wowUrl); });
+    }
+  }).catch(() => {
+    const exemptionsBody = document.querySelector('#sec-exemptions .body');
+    if(exemptionsBody) exemptionsBody.innerHTML = renderTaxExemptions(null);
+    const wowBody = document.querySelector('#sec-wow .body');
+    if(wowBody) wowBody.innerHTML = `<p class="empty">No BBL (borough-block-lot) was found for this address, so a portfolio lookup wasn't possible. <a href="${wowUrl}" target="_blank" rel="noopener">Search JustFix directly ↗</a></p>`;
+  });
+
+  // Grade, red flags, and contacts DO need the full record — wait on all.
+  await allDatasetsSettled;
+  currentLoadDatasetSection = loadDatasetSection; // the one delegated click listener (below, bound once) reads this
+
+  // Case File year filters: on change, replace only the "dynamic" zone inside
+  // each card — the <select> itself is never destroyed, so its scroll position
+  // and focus state survive. Filtering always re-derives from the full cached
+  // row set (datasetRowsCache), never from whatever's currently on screen, so
+  // switching from "2020 onward" back to "2015 onward" correctly brings the
+  // earlier rows back rather than staying stuck with what's already filtered.
+  const violationYearFilter = document.getElementById('violationYearFilter');
+  if(violationYearFilter){
+    violationYearFilter.addEventListener('change', (e) => {
+      const selectedYear = parseInt(e.target.value);
+      if(isNaN(selectedYear)) return;
+      const allRows = datasetRowsCache['violations'] || [];
+      const filtered = allRows.filter(r => {
+        const y = getYear(r.novissueddate||r.inspectiondate);
+        return y === null || y >= selectedYear;
+      });
+      const dynamic = document.getElementById('violationsCfDynamic');
+      if(dynamic) dynamic.innerHTML = violationsCfDynamicHtml(filtered);
+    });
+  }
+  const dobYearFilter = document.getElementById('dobYearFilter');
+  if(dobYearFilter){
+    dobYearFilter.addEventListener('change', (e) => {
+      const selectedYear = parseInt(e.target.value);
+      if(isNaN(selectedYear)) return;
+      const allRows = datasetRowsCache['dobComplaints'] || [];
+      const filtered = allRows.filter(r => {
+        const y = getYear(r.date_entered);
+        return y === null || y >= selectedYear;
+      });
+      const dynamic = document.getElementById('dobCfDynamic');
+      if(dynamic) dynamic.innerHTML = dobComplaintsCfDynamicHtml(filtered);
+    });
+  }
+
+  // Mount plain-English hover tooltips once per case-file card. Listeners are
+  // delegated from the card root, so they keep working after a year-filter
+  // change swaps the table markup beneath them — no re-binding needed.
+  mountCaseFileTooltips(document.getElementById('sec-violations'));
+  mountCaseFileTooltips(document.getElementById('sec-dobComplaints'));
+
+  document.querySelector('#sec-redflags .body').innerHTML =
+    renderRedFlags(computeRedFlags(resultsByKey), daysOnMarket);
+
+  const gradeInfo = computeBuildingGrade(resultsByKey);
+  const gradeBadgeSlot = document.getElementById('gradeBadgeSlot');
+  gradeBadgeSlot.innerHTML = renderGradeBadge(gradeInfo);
+  if(gradeInfo.grade === 'A') fireConfetti(gradeBadgeSlot.querySelector('.grade-badge'));
+
+  livabilityGradeData = {gradeInfo, resultsByKey};
+  maybeRenderLivabilityScore();
+
+  // Apple-style hero + giant-grade canvas: populate now that gradeInfo exists.
+  // Both live above the .card full block from the initial template; they don't
+  // exist on Watchlist/Explore views, so the guards below let this code stay
+  // no-op in those contexts.
+  const heroGradeLine = document.getElementById('heroGradeLine');
+  if(heroGradeLine){
+    heroGradeLine.innerHTML = `Rating <b class="grade-${gradeInfo.grade}">${esc(gradeInfo.grade)}</b> · ${gradeInfo.score}/100`;
+  }
+  const gradeCanvas = document.getElementById('gradeCanvas');
+  if(gradeCanvas){
+    const letter = document.getElementById('gradeCanvasLetter');
+    const score = document.getElementById('gradeCanvasScore');
+    const blurb = document.getElementById('gradeCanvasBlurb');
+    letter.textContent = gradeInfo.grade;
+    letter.className = 'letter-huge grade-' + gradeInfo.grade;
+    score.textContent = gradeInfo.score;
+    const gradeDisc = document.getElementById('gradeDisc');
+    const gradeRing = document.getElementById('gradeCanvasRing');
+    if(gradeDisc && gradeRing){
+      gradeDisc.className = 'grade-disc score-gauge grade-' + gradeInfo.grade;
+      gradeRing.innerHTML = scoreRingSvg(gradeInfo.score, 220, 14, '');
+    }
+    // Plain-English one-liner per grade band, mirrors renderGradeBadge tone
+    const blurbs = {
+      A: 'No open violations, no evictions on file, no bedbug history.',
+      B: 'Mostly clean, but a couple signals worth reading below.',
+      C: 'Some issues on record — worth reviewing the sections below before signing.',
+      D: 'Multiple risk signals — read the full report carefully.',
+      F: 'Serious signals on record. Reconsider or verify very carefully.'
+    };
+    blurb.textContent = blurbs[gradeInfo.grade] || blurb.textContent;
+    // The old small "grade disk" that used to repeat the letter a second
+    // time below the blurb is gone — the ring gauge above already shows
+    // grade + score together, so a second circular repeat was pure
+    // duplication rather than added information. Still tear down any
+    // leftover one from a page that hasn't reloaded past an older
+    // version of this code (e.g. a cached service worker response).
+    const existingDisk = gradeCanvas.querySelector('.grade-disk');
+    if(existingDisk) existingDisk.remove();
+    gradeCanvas.style.display = '';
+    // trigger the fade-up reveal immediately since it's above-the-fold
+    requestAnimationFrame(() => gradeCanvas.classList.add('in'));
+  }
+  // Wire hero CTAs to the existing button behavior — clicking the hero pill or
+  // "Share" text link is identical to clicking the same button in .top-links.
+  const heroSaveBtn = document.getElementById('heroSaveBtn');
+  if(heroSaveBtn){
+    heroSaveBtn.addEventListener('click', () => document.getElementById('saveWatchlistBtn')?.click(), {once:false});
+  }
+  const heroShareBtn = document.getElementById('heroShareBtn');
+  if(heroShareBtn){
+    heroShareBtn.addEventListener('click', () => document.getElementById('shareReportBtn')?.click(), {once:false});
+  }
+  const heroScrollBtn = document.getElementById('heroScrollBtn');
+  if(heroScrollBtn){
+    heroScrollBtn.addEventListener('click', () => {
+      document.getElementById('sec-redflags')?.scrollIntoView({behavior:'smooth', block:'start'});
+    }, {once:false});
+  }
+  currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
+
+  // Transit/flood/sun/exemptions/portfolio were kicked off early (right after
+  // the datasets started loading) so they can render as soon as their source
+  // dataset resolves — no need to re-fire them here. Contacts still runs below
+  // because it depends on latestRegId, which is only known after every
+  // dataset with registrationIdField has settled.
+  const contactsBody = document.querySelector('#sec-contacts .body');
+  if(!latestRegId){
+    contactsBody.innerHTML = '<p class="empty">No HPD registration ID found for this building, so no owner/agent contact could be looked up.</p>';
+  } else {
+    contactsBody.innerHTML = loadingBlock('Registered Owner / Managing Agent');
+    try{
+      const {rows, url} = await fetchContactsForRegistration(latestRegId);
+      contactsBody.innerHTML = renderContacts(rows) + sourceLinks(CONTACTS.landing, url);
+      // Cross-reference against the Worst Landlord Watchlist. Runs after
+      // contacts load (not during initial red-flags render) because the
+      // list of contacts isn't available until this async fetch resolves.
+      const wlMatches = checkWorstLandlordMatches(rows);
+      if(wlMatches.length){
+        document.getElementById('worstLandlordSlot').innerHTML = renderWorstLandlordBanner(wlMatches);
+        // Also prepend a red-flag entry so the "Possible Red Flags" section
+        // reflects it — otherwise the two callouts read as if they might be
+        // about different things.
+        const redFlagsBody = document.querySelector('#sec-redflags .body');
+        if(redFlagsBody){
+          const primary = wlMatches.slice().sort((a,b) => a.worstLandlord.rank - b.worstLandlord.rank)[0];
+          const wlLi = `<li style="margin-bottom:10px;">🚨 <strong>Registered contact ${esc(primary.matchedName)} matches #${primary.worstLandlord.rank} on the ${WORST_LANDLORDS_YEAR} Worst Landlord Watchlist.</strong> <a href="#worstLandlordSlot">See banner ↑</a> · <a href="${WORST_LANDLORDS_URL}" target="_blank" rel="noopener">View source ↗</a></li>`;
+          const ul = redFlagsBody.querySelector('ul');
+          if(ul){
+            ul.insertAdjacentHTML('afterbegin', wlLi);
+          } else {
+            // If the red flags section was previously empty ("no major red flags"),
+            // replace its content with a new list containing just this entry.
+            redFlagsBody.innerHTML = `<ul style="margin:0; padding-left:22px;">${wlLi}</ul>`;
+          }
+        }
+      }
+    }catch(e){
+      contactsBody.innerHTML = errBlock(e.message) + `<div class="src-links"><a href="${CONTACTS.landing}" target="_blank" rel="noopener">Open dataset on NYC Open Data ↗</a></div>`;
+    }
+  }
+
+  stopFunFactTicker();
+  searchBtn.disabled = false;
+  searchBtn.textContent = 'Search public records';
+}
+
+// ---------- Input wiring ----------
+const ueInput = document.getElementById('ueInput');
+const guessBanner = document.getElementById('guessBanner');
+
+ueInput.addEventListener('change', () => {
+  const val = ueInput.value.trim();
+  if(!val) return;
+  const guess = parseInput(val);
+  const applied = [];
+  if(guess.houseNumber){ document.getElementById('houseNumber').value = guess.houseNumber; applied.push('house number'); }
+  if(guess.street){ document.getElementById('streetName').value = guess.street; applied.push('street'); }
+  if(guess.borough){ document.getElementById('borough').value = guess.borough; applied.push('borough'); }
+  if(applied.length){
+    guessBanner.textContent = `Guessed ${applied.join(', ')} from your input — please double check it's correct before searching.`;
+    guessBanner.classList.add('show');
+  } else {
+    guessBanner.textContent = `Couldn't guess an address from that link — please fill in the fields manually.`;
+    guessBanner.classList.add('show');
+  }
+});
+
+searchBtn.addEventListener('click', runSearch);
+
+// Auto-run search from URL params. Enables shareable report links —
+// ?a=123&s=West+45+Street&b=MANHATTAN populates the form and kicks off the
+// search on load. Ignored if the borough doesn't match a valid option, so a
+// malformed link falls back to a normal empty landing page.
+(function autoRunFromUrl(){
+  const p = new URLSearchParams(location.search);
+  // ?tab=nearby|listings|affordable|explore|watchlist|tools switches to
+  // that tab on load — extends the existing shareable-report deep link
+  // so a URL can land you on any part of the app, not just the Check flow.
+  const tab = p.get('tab');
+  const validTabs = ['check','listings','nearby','affordable','explore','watchlist','tools'];
+  // Deferred: switchTab triggers renderWatchlistPanel(), which references
+  // `watchlistContainer` — that `let` declaration comes further down in
+  // this IIFE, so calling switchTab synchronously here hits its TDZ.
+  // setTimeout(0) parks the call until after the IIFE finishes.
+  if(tab && validTabs.includes(tab)) setTimeout(() => switchTab(tab), 0);
+  // ?nearby=<address> — populates and runs What's Nearby search on load.
+  const nearby = p.get('nearby');
+  if(nearby){
+    setTimeout(() => {
+      switchTab('nearby');
+      const inp = document.getElementById('nearbyInput');
+      if(inp){ inp.value = nearby; setTimeout(() => document.getElementById('nearbyGoBtn')?.click(), 50); }
+    }, 0);
+  }
+  // ?a=&s=&b= — the existing shareable building-report deep link.
+  const a = p.get('a'), s = p.get('s'), b = p.get('b');
+  if(!a || !s || !b) return;
+  const boroSelect = document.getElementById('borough');
+  const boroValid = Array.from(boroSelect.options).some(o => o.value === b);
+  if(!boroValid) return;
+  document.getElementById('houseNumber').value = a;
+  document.getElementById('streetName').value = s;
+  boroSelect.value = b;
+  // Kick off after other init has finished registering listeners.
+  setTimeout(runSearch, 0);
+})();
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ueInput.value=''; document.getElementById('houseNumber').value='';
+  document.getElementById('streetName').value=''; document.getElementById('borough').value='';
+  document.getElementById('daysOnMarket').value='';
+  guessBanner.classList.remove('show');
+  resultsEl.classList.remove('show'); resultsEl.innerHTML='';
+});
+ueInput.addEventListener('keydown', e => { if(e.key==='Enter') runSearch(); });
+
+// ---------- Stat-card drill-down: click a stat to filter the table rows below it ----------
+function applyStatFilter(card){
+  const scope = card.dataset.scope;
+  const attr = card.dataset.attr;   // e.g. "status", "class", "category" — matches tr[data-*]
+  const value = card.dataset.value;
+  const section = document.getElementById(`sec-${scope}`);
+  if(!section) return;
+
+  section.querySelectorAll('tr.detail-row').forEach(tr => tr.remove());
+  section.querySelectorAll('tr.expandable.open').forEach(tr => tr.classList.remove('open'));
+
+  const rows = Array.from(section.querySelectorAll('table tbody tr:not(.detail-row)'));
+  let visible = rows.length;
+  if(attr){
+    visible = 0;
+    rows.forEach(tr => {
+      const match = tr.dataset[attr] === value;
+      tr.style.display = match ? '' : 'none';
+      if(match) visible++;
+    });
+  } else {
+    rows.forEach(tr => { tr.style.display = ''; });
+  }
+
+  const grid = card.closest('.summary-grid');
+  if(grid) grid.querySelectorAll('.stat.clickable').forEach(s => s.classList.remove('active'));
+  card.classList.add('active');
+
+  const details = section.querySelector('details');
+  if(details) details.open = true;
+
+  const table = section.querySelector('table');
+  let note = section.querySelector('.filter-note');
+  if(attr && table){
+    if(!note){
+      note = document.createElement('div');
+      note.className = 'filter-note';
+      table.parentNode.insertBefore(note, table);
+    }
+    const label = card.querySelector('.l').textContent;
+    note.innerHTML = `Showing ${visible} of ${rows.length} matching “${esc(label)}”.<a href="#" class="clear-filter">Clear filter ✕</a>`;
+  } else if(note){
+    note.remove();
+  }
+  if(table) table.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+// Expand/collapse a DOB complaint row into a detail panel with the full record.
+async function toggleDobDetail(row){
+  const next = row.nextElementSibling;
+  if(next && next.classList.contains('detail-row')){
+    next.remove();
+    row.classList.remove('open');
+    return;
+  }
+  row.parentNode.querySelectorAll('tr.detail-row').forEach(tr => tr.remove());
+  row.parentNode.querySelectorAll('tr.expandable.open').forEach(tr => tr.classList.remove('open'));
+
+  const r = dobComplaintRows[Number(row.dataset.idx)];
+  if(!r) return;
+  row.classList.add('open');
+  const placeholder = document.createElement('tr');
+  placeholder.className = 'detail-row';
+  placeholder.innerHTML = `<td colspan="4" class="muted">Loading complaint detail…</td>`;
+  row.after(placeholder);
+
+  const codes = await getDispositionCodes();
+  if(!row.classList.contains('open')) return; // collapsed again while loading
+  placeholder.outerHTML = dobDetailRowHtml(r, codes[r.disposition_code]);
+}
+
+resultsEl.addEventListener('click', e => {
+  const livCat = e.target.closest('.livability-cat');
+  if(livCat){
+    toggleLivabilityCat(livCat);
+    return;
+  }
+  const retryBtn = e.target.closest('[data-retry-key]');
+  if(retryBtn){
+    const ds = DATASETS.find(d => d.key === retryBtn.dataset.retryKey);
+    if(ds && currentLoadDatasetSection) currentLoadDatasetSection(ds);
+    return;
+  }
+  const saveBtn = e.target.closest('#saveWatchlistBtn');
+  if(saveBtn){
+    if(!currentSearch) return;
+    addToWatchlist(currentSearch);
+    saveBtn.textContent = '✅ Saved!';
+    saveBtn.disabled = true;
+    setTimeout(() => { saveBtn.textContent = '⭐ Save to Watchlist'; saveBtn.disabled = false; }, 1500);
+    return;
+  }
+  const shareBtn = e.target.closest('#shareReportBtn');
+  if(shareBtn){
+    if(!currentSearch) return;
+    const params = new URLSearchParams({
+      a: currentSearch.houseNumber,
+      s: currentSearch.street,
+      b: currentSearch.borough
+    });
+    const shareUrl = `${location.origin}${location.pathname}?${params}`;
+    // navigator.clipboard needs a user gesture — the click provides that.
+    // Falls back to a manual prompt on browsers where it's blocked (e.g.
+    // insecure http origins).
+    const showCopied = () => {
+      shareBtn.textContent = '✅ Copied!';
+      setTimeout(() => { shareBtn.textContent = '🔗 Share'; }, 1500);
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(shareUrl).then(showCopied).catch(() => window.prompt('Copy this shareable link:', shareUrl));
+    } else {
+      window.prompt('Copy this shareable link:', shareUrl);
+    }
+    return;
+  }
+  const printBtn = e.target.closest('#printReportBtn');
+  if(printBtn){ window.print(); return; }
+  const clearLink = e.target.closest('.clear-filter');
+  if(clearLink){
+    e.preventDefault();
+    const section = clearLink.closest('.card');
+    const totalCard = section && section.querySelector('.stat.clickable');
+    if(totalCard) applyStatFilter(totalCard);
+    return;
+  }
+  const card = e.target.closest('.stat.clickable');
+  if(card){ applyStatFilter(card); return; }
+
+  const row = e.target.closest('tr.expandable');
+  if(row) toggleDobDetail(row);
+});
+resultsEl.addEventListener('keydown', e => {
+  if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('clickable')){
+    e.preventDefault();
+    applyStatFilter(e.target);
+    return;
+  }
+  if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('livability-cat')){
+    e.preventDefault();
+    toggleLivabilityCat(e.target);
+  }
+});
+function toggleLivabilityCat(el){
+  const open = el.classList.toggle('expanded');
+  el.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+// Single delegated handler for every renderFilterableSection's year dropdown —
+// rebuilds that section's stats/table from the cached full row set filtered to
+// the chosen year, using whichever {dateField, buildOpts} it registered at
+// render time. Re-derives from the full cache every time (never from whatever's
+// already on screen), so flipping from "2020 onward" back to "2015 onward"
+// correctly brings the earlier rows back.
+resultsEl.addEventListener('change', e => {
+  if(e.target.id === 'globalYearFilter'){
+    const v = e.target.value;
+    applyGlobalYearFilter(v === '' ? null : parseInt(v));
+    return;
+  }
+  const sel = e.target.closest('select[data-year-scope]');
+  if(!sel) return;
+  const scope = sel.dataset.yearScope;
+  const rebuild = sectionRebuilders[scope];
+  if(!rebuild) return;
+  const selectedYear = parseInt(sel.value);
+  if(isNaN(selectedYear)) return;
+  const allRows = datasetRowsCache[scope] || [];
+  const filtered = allRows.filter(r => {
+    const y = getYear(r[rebuild.dateField]);
+    return y === null || y >= selectedYear;
+  });
+  const dynamic = document.getElementById(`${scope}Dynamic`);
+  if(dynamic) dynamic.innerHTML = renderSection(filtered, rebuild.buildOpts(filtered));
+});

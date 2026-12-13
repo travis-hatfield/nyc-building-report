@@ -8,13 +8,21 @@ listings from a daily apartment scout. Live at https://nyc-building-report.verce
 |---|---|
 | `index.html` | Page markup and tabs |
 | `css/styles.css` | All styles |
-| `js/app.js` | Building reports, search, watchlist, sync |
+| `js/app/` | Building reports, search, watchlist, renter tools, nearby, accounts (one file per feature) |
 | `js/scout.js` | Scout tab |
 | `js/affordable-live.js` | Housing lotteries and re-rentals |
 | `js/planner*.js` | Layout planner |
 | `api/` | Vercel serverless functions |
 | `tests/` | Node test scripts |
 | `.github/workflows/watch.yml` | Scheduled page watcher |
+
+## How js/app/ loads
+The files in `js/app/` are plain scripts, not modules. They share one global scope, so a
+function in one file can call one in another, and index.html must load them in order:
+`core` first, `datasets` after `render` (its entries point at render functions), and any
+file that runs code on load after the files that code needs. Add a new file to index.html,
+or `npm test` fails. Run `npm test` after moving code between files: it fails on any
+load-time error.
 
 ## Run
     python3 -m http.server 8765    # pages only; api/ needs Vercel
