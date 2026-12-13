@@ -13,6 +13,51 @@
   let signature = "";
   let started = false;
 
+  // Building summaries load as cards scroll into view, a few at a time, once per building.
+  const summaries = new Map();
+  const queue = [];
+  let running = 0, observer = null;
+
+  function summaryText(r){
+    if(r === "error") return "Couldn't check city records";
+    if(!r) return "Checking city records…";
+    const v = r.open ? `${r.open} open violation${r.open === 1 ? "" : "s"}${r.classC ? ` (${r.classC} hazardous)` : ""}` : "No open violations found";
+    return `${v} · ${r.complaints} complaint${r.complaints === 1 ? "" : "s"} in the past year`;
+  }
+
+  function paint(key){
+    document.querySelectorAll(".scout-summary").forEach(el => {
+      if(el.dataset.key === key) el.textContent = summaryText(summaries.get(key));
+    });
+  }
+
+  function pump(){
+    while(running < 3 && queue.length){
+      const {key, house, street} = queue.shift();
+      running++;
+      window.__nyc.buildingSummary(house, street)
+        .then(r => summaries.set(key, r), () => summaries.set(key, "error"))
+        .finally(() => { running--; paint(key); pump(); });
+    }
+  }
+
+  function want(el){
+    const {key, house, street} = el.dataset;
+    const have = summaries.get(key);
+    if(summaries.has(key) && have !== "error") return;
+    summaries.set(key, null);
+    queue.push({key, house, street});
+    pump();
+  }
+
+  function watchSummaries(){
+    if(observer) observer.disconnect();
+    observer = new IntersectionObserver(entries => entries.forEach(e => {
+      if(e.isIntersecting){ observer.unobserve(e.target); want(e.target); }
+    }), {rootMargin: "200px"});
+    document.querySelectorAll(".scout-summary").forEach(el => observer.observe(el));
+  }
+
   // "65 West 106th Street" -> {house:"65", street:"West 106th Street"}
   function splitAddress(address){
     const m = /^\s*(\d+[A-Z]?(?:-\d+)?)\s+(.+?)\s*$/i.exec(address || "");
@@ -42,13 +87,18 @@
       yes(a.washerDryer) && "<span>Washer/dryer</span>"
     ].filter(Boolean).join("");
     const notes = [a.concession, a.priceChange, a.flag, a.notes].filter(Boolean).map(t => `<div>${esc(t)}</div>`).join("");
+    const key = split ? `${split.house} ${split.street}`.toUpperCase() : "";
+    const data = split ? `data-house="${esc(split.house)}" data-street="${esc(split.street)}"` : "";
+    const saved = split && window.__nyc.isSaved(split.house, split.street);
     return `<div class="aff-project">
       <div class="ap-name">${esc(a.address)}${a.unit ? " #" + esc(a.unit) : ""}</div>
       <div class="ap-addr">${esc(a.neighborhood)}</div>
       <div class="ap-meta">${meta}</div>
       ${notes ? `<div class="ap-tiers">${notes}</div>` : ""}
+      ${split ? `<div class="ap-tiers scout-summary" data-key="${esc(key)}" ${data}>${esc(summaryText(summaries.get(key)))}</div>` : ""}
       <div class="ap-actions">
-        ${split ? `<button type="button" class="scout-report" data-house="${esc(split.house)}" data-street="${esc(split.street)}">Building report</button>` : ""}
+        ${split ? `<button type="button" class="scout-report" ${data}>Building report</button>` : ""}
+        ${split ? `<button type="button" class="scout-save" ${data} data-price="${a.price || ""}" data-link="${esc(a.link || "")}"${saved ? " disabled" : ""}>${saved ? "✓ In Watchlist" : "Save to Watchlist"}</button>` : ""}
         ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">StreetEasy ↗</a>` : ""}
       </div>
     </div>`;
@@ -61,6 +111,16 @@
     $("scoutList").innerHTML = shown.length
       ? `<div class="aff-project-list">${shown.map(card).join("")}</div>`
       : `<p class="hint">${listings.length ? "No listings match these filters." : $("scoutMode").value === "saved" ? "No saved apartments yet." : "No daily listings found."}</p>`;
+    watchSummaries();
+  }
+
+  async function save(button){
+    const {house, street, price, link} = button.dataset;
+    button.disabled = true;
+    button.textContent = "Saving…";
+    const ok = await window.__nyc.saveFromScout({house, street, price: Number(price), link}).catch(() => false);
+    if(ok) render(); // other units in the same building now show as saved too
+    else { button.disabled = false; button.textContent = "Couldn't save, try again"; }
   }
 
   function fillNeighborhoods(){
@@ -111,11 +171,13 @@
     $("scoutMax").addEventListener("input", render);
     $("scoutMode").addEventListener("change", () => load(false));
     $("scoutList").addEventListener("click", e => {
-      const b = e.target.closest(".scout-report");
-      if(b) runReport(b.dataset.house, b.dataset.street);
+      const report = e.target.closest(".scout-report");
+      if(report) runReport(report.dataset.house, report.dataset.street);
+      const saveButton = e.target.closest(".scout-save");
+      if(saveButton) save(saveButton);
     });
     const start = () => {
-      if(started) return;
+      if(started){ render(); return; }
       started = true;
       load(false);
       setInterval(() => { if(active()) load(true); }, REFRESH_MS);
