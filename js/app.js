@@ -3074,6 +3074,48 @@
     if(existingIdx === -1) list.unshift(record); else list[existingIdx] = record;
     persistWatchlist(list);
   }
+  // ---------- Hooks for the Scout tab (js/scout.js) ----------
+  // Card summaries use exact street spellings: the wildcard search takes 12s or more on
+  // HPD complaints, too slow to run for a list of listings.
+  async function buildingSummary(house, street){
+    const forms = streetForms(streetTokens(street)).map(f => `'${soql(f)}'`).join(',');
+    const h = soql(house.toUpperCase());
+    const since = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const [violations, complaints] = await Promise.all([
+      socrataGet('wvxf-dwi5', new URLSearchParams({
+        '$select':'class,count(*) as n', '$group':'class',
+        '$where':`housenumber='${h}' AND streetname in(${forms}) AND boro='MANHATTAN' AND violationstatus='Open'`})),
+      socrataGet('ygpa-z7cr', new URLSearchParams({
+        '$select':'count(distinct complaint_id) as n',
+        '$where':`house_number='${h}' AND street_name in(${forms}) AND borough='MANHATTAN' AND received_date>'${since}T00:00:00'`}))
+    ]);
+    return {
+      open: violations.rows.reduce((sum, r) => sum + Number(r.n), 0),
+      classC: violations.rows.filter(r => r.class === 'C').reduce((sum, r) => sum + Number(r.n), 0),
+      complaints: Number((complaints.rows[0] || {}).n || 0)
+    };
+  }
+  function isSaved(house, street){
+    const id = watchlistId(house, street, 'MANHATTAN');
+    return loadWatchlist().some(x => x.id === id);
+  }
+  // The Watchlist is per building, so an existing entry is never overwritten.
+  async function saveFromScout({house, street, price, link}){
+    if(isSaved(house, street)) return true;
+    const id = watchlistId(house, street, 'MANHATTAN');
+    const snap = await silentRecheckOne({houseNumber: house, street, borough: 'MANHATTAN'});
+    if(!snap) return false;
+    if(isSaved(house, street)) return true;
+    persistWatchlist([{
+      id, houseNumber: house, street, borough: 'MANHATTAN',
+      grade: null, score: null, // filled in when the full report is run and saved
+      ...snap, rent: price || null, listingUrl: link || null, scraped: null,
+      savedAt: new Date().toISOString()
+    }, ...loadWatchlist()]);
+    return true;
+  }
+  window.__nyc = {buildingSummary, isSaved, saveFromScout};
+
   function removeFromWatchlist(id){
     persistWatchlist(loadWatchlist().filter(x => x.id !== id));
     renderWatchlistPanel();
@@ -3272,7 +3314,7 @@
     const rows = list.map(item => `
       <tr>
         <td class="cmp-addr">${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
-        <td><span class="grade-badge grade-${item.grade}"><span class="letter">${item.grade}</span></span> ${item.score}/100${bestScore != null && item.score === bestScore ? winnerBadge : ''}</td>
+        <td>${item.grade ? `<span class="grade-badge grade-${item.grade}"><span class="letter">${item.grade}</span></span> ${item.score}/100${bestScore != null && item.score === bestScore ? winnerBadge : ''}` : '<span class="muted">Not graded yet</span>'}</td>
         <td class="${item.openViolations>0?'status-open':'status-closed'}">${item.openViolations}${deltaBadge(item, 'openViolations', item.openViolations, d => d>0)}${fewestViol != null && item.openViolations === fewestViol ? winnerBadge : ''}</td>
         <td class="${item.evictions>0?'status-open':'status-closed'}">${item.evictions}${deltaBadge(item, 'evictions', item.evictions, d => d>0)}${fewestEvict != null && item.evictions === fewestEvict ? winnerBadge : ''}</td>
         <td>${item.bedbugs ? '🐛 Yes' : `✅ No${list.length > 1 ? winnerBadge : ''}`}${deltaBadge(item, 'bedbugs', item.bedbugs, d => true)}</td>
@@ -3307,7 +3349,10 @@
     }
     const s = item.scraped;
     const removeBtn = `<button type="button" class="secondary remove-listing-btn" data-id="${esc(item.id)}" title="Remove listing link" style="padding:3px 7px; font-size:0.72rem;">✕</button>`;
-    if(!s || s.loading){
+    if(!s){ // saved from the Scout tab: StreetEasy blocks scraping, so just link to it
+      return `<a href="${esc(item.listingUrl)}" target="_blank" rel="noopener">View listing ↗</a> ${removeBtn}`;
+    }
+    if(s.loading){
       return `<span class="loading" style="padding:0;"><span class="spinner"></span></span> ${removeBtn}`;
     }
     if(!s.ok){
