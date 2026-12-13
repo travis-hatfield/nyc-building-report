@@ -700,6 +700,11 @@
   // Address matching. A bare `like '%5%'` also matches 15th Avenue and 1350 anything, so
   // house numbers and numbered streets are matched on word boundaries. City datasets spell
   // numbered streets as "5 AVENUE", "5TH AVENUE" or "FIFTH AVENUE", so all three are tried.
+  // Name abbreviations that city datasets store either way: "FT WASHINGTON AVENUE" or
+  // "FORT WASHINGTON AVENUE", "ST NICHOLAS AVENUE" or "SAINT NICHOLAS AVENUE". A trailing
+  // ST is already turned into STREET by streetTokens, so ST here is only ever a name.
+  const NAME_VARIANTS = {FT:['FT','FORT'], FORT:['FORT','FT'], ST:['ST','SAINT'], SAINT:['SAINT','ST']};
+
   const SPELLED_ORDINALS = ['FIRST','SECOND','THIRD','FOURTH','FIFTH','SIXTH','SEVENTH','EIGHTH','NINTH','TENTH','ELEVENTH','TWELFTH'];
 
   function ordinalSuffix(n){
@@ -731,6 +736,11 @@
         clauses.push(`(${forms.flatMap(f => wordStart(field, `${f} ${next}`)).join(' OR ')})`);
         continue;
       }
+      if(NAME_VARIANTS[t] && rest.length){
+        const next = rest.shift();
+        clauses.push(`(${NAME_VARIANTS[t].map(v => `upper(${field}) like '%${soql(`${v} ${next}`)}%'`).join(' OR ')})`);
+        continue;
+      }
       if(t.length < 3 && rest.length) t = `${t} ${rest.shift()}`;
       clauses.push(`upper(${field}) like '%${soql(t)}%'`);
     }
@@ -745,7 +755,7 @@
       const n = Number(t);
       const options = /^\d+$/.test(t) && i + 1 < tokens.length
         ? [t, `${t}${ordinalSuffix(n)}`, SPELLED_ORDINALS[n-1]].filter(Boolean)
-        : [t];
+        : (NAME_VARIANTS[t] || [t]);
       forms = forms.flatMap(f => options.map(o => f ? `${f} ${o}` : o));
     });
     return forms;

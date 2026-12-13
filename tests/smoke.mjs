@@ -96,6 +96,21 @@ async function testAddressMatching(){
   for(let i=0;i<50 && !where;i++) await wait(100);
   check('311 uses exact addresses, not wildcards', where.startsWith('incident_address in(') && !where.includes(' like '));
   check('tries 5, 5TH and FIFTH', ['5 AVENUE','5TH AVENUE','FIFTH AVENUE'].every(v => where.includes(`'350 ${v}'`)));
+
+  // 311 stores some names abbreviated and others spelled out, so both must be tried.
+  for(const [typed, expected] of [
+    ['Ft Washington Ave', ['FT WASHINGTON AVENUE','FORT WASHINGTON AVENUE']],
+    ['Saint Nicholas Ave', ['ST NICHOLAS AVENUE','SAINT NICHOLAS AVENUE']],
+    ['St. Marks Pl', ['ST MARKS PLACE','SAINT MARKS PLACE']],
+  ]){
+    for(let i=0;i<50 && doc.getElementById('searchBtn').disabled;i++) await wait(100);
+    where = '';
+    doc.getElementById('houseNumber').value = '100';
+    doc.getElementById('streetName').value = typed;
+    doc.getElementById('searchBtn').click();
+    for(let i=0;i<50 && !where;i++) await wait(100);
+    check(`"${typed}" tries ${expected.join(' and ')}`, expected.every(v => where.includes(`'100 ${v}'`)));
+  }
 }
 
 async function testGlobalYearFilter(){
