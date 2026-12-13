@@ -136,20 +136,42 @@
   }
 
   let agentsData = null;
+  let agentsError = null;
+
+  // Status lines above the agent listings. An empty list must never look like "no listings"
+  // when the real cause is a missing setup or a failing source.
+  function agentsNotes(data, shown){
+    if(!data.configured) return '<p class="err">⚠ Agent and landlord listings are not connected. The feed needs Upstash Redis set up in Vercel (UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, plus WATCH_SECRET for the watcher). Until then this section stays empty even when listings exist.</p>';
+    const src = data.sources || [];
+    const failed = src.filter(x => x.checked && !x.ok);
+    const unchecked = src.filter(x => !x.checked);
+    const ok = src.filter(x => x.checked && x.ok).length;
+    const notes = [];
+    if(src.length && unchecked.length === src.length)
+      return '<p class="err">⚠ The watcher has not checked any pages yet, so there is nothing to show. Listings appear after its first run (the Watch workflow calls /api/watch).</p>';
+    if(failed.length) notes.push(`<p class="err">⚠ ${failed.length} of ${src.length} watched page${src.length===1?"":"s"} failed on the last check, so their listings may be missing or out of date: ${failed.map(x => `<span title="${esc(x.error || "")}">${esc(x.name)}</span>`).join(", ")}.</p>`);
+    if(unchecked.length) notes.push(`<p class="hint">${unchecked.length} watched page${unchecked.length===1?" has":"s have"} not been checked yet.</p>`);
+    const total = (data.listings || []).length;
+    let line = `${shown} listing${shown===1?"":"s"} from ${ok} of ${src.length} watched pages. Senior-only and market-rate units are hidden.`;
+    if(!shown) line = total ? `No listings match your filters (${total} hidden). Senior-only and market-rate units are hidden.`
+      : ok ? `No open listings on the ${ok} page${ok===1?"":"s"} checked successfully.` : "No listings could be read.";
+    return `<p class="hint">${line}</p>` + notes.join("");
+  }
+
   function renderAgents(){
     const el = document.getElementById("liveAgents");
+    if(agentsError){ el.innerHTML = `<p class="err">⚠ Agent listings could not load (${esc(agentsError)}). This is a problem with the feed, not a sign that there are no listings.</p>`; return; }
     const data = agentsData;
     if(!data) return;
+    if(!data.configured){ el.innerHTML = agentsNotes(data, 0); return; }
     {
-      if(!data.configured){ el.innerHTML = '<p class="hint">Agent-page watcher not set up yet (needs Upstash Redis and WATCH_SECRET in Vercel).</p>'; return; }
       const size = Number(document.getElementById("liveHH").value) || null;
       const income = Number(document.getElementById("liveIncome").value) || null;
       const onlyFit = document.getElementById("liveOnlyFit").checked;
       const rows = data.listings.filter(l => !l.seniors).map(l => ({l, f: fits({limits: l.incomeLimits || []}, size, income)}))
         .filter(x => !onlyFit || x.f !== false);
-      const ok = data.sources.filter(x => x.ok).length;
       const badge = f => f === true ? '<span style="color:#2e9e5b">✓ fits</span>' : f === false ? '<span style="color:#c0392b">✗ out of range</span>' : '<span style="color:var(--muted)">? maybe</span>';
-      el.innerHTML = `<p class="hint">${rows.length} listing${rows.length===1?"":"s"} from ${ok} of ${data.sources.length} watched pages. Senior-only and market-rate units are hidden.</p>` +
+      el.innerHTML = agentsNotes(data, rows.length) +
         (rows.length ? `<div class="aff-project-list">${rows.map(({l, f}) => {
           const r = (l.incomeLimits || []).find(x => x.hh === size) || (l.incomeLimits || []).find(x => x.hh == null);
           return `<div class="aff-project">
@@ -164,8 +186,15 @@
 
   // Fetch once; filter changes re-render from this copy so the page never jumps.
   async function runAgents(){
-    try{ agentsData = await getJSON("/api/affordable-feed", {}, 20000); renderAgents(); }
-    catch(e){ document.getElementById("liveAgents").innerHTML = '<span class="err">⚠ Agent listings unavailable right now.</span>'; }
+    try{
+      const r = await fetch("/api/affordable-feed", {signal: AbortSignal.timeout(20000)});
+      const body = await r.json().catch(() => null);
+      if(!r.ok || !body || (body.configured && !Array.isArray(body.listings))) throw new Error((body && body.error) || "server answered " + r.status);
+      agentsData = body; agentsError = null;
+    }catch(e){
+      agentsError = e && e.name === "TimeoutError" ? "timed out" : (e && e.message) || "unknown error";
+    }
+    renderAgents();
   }
 
   let started = false;
@@ -208,5 +237,5 @@
   }
 
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
-  window.__affLive = {fits};
+  window.__affLive = {fits, agentsNotes};
 })();
