@@ -2,8 +2,14 @@
   "name": "nyc-building-report",
   "private": true,
   "version": "1.0.0",
-  "description": "NYC apartment/building research tool — static frontend (index.html) plus one Vercel serverless function (api/scrape-listing.js) for best-effort listing-detail extraction.",
+  "description": "NYC apartment and building research tool: static frontend plus Vercel serverless functions.",
   "engines": {
     "node": ">=18"
+  },
+  "scripts": {
+    "test": "node tests/planner.test.mjs && node tests/scout.test.mjs && node tests/watch.test.mjs && node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^30.0.1"
   }
 }
