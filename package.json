@@ -7,7 +7,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node tests/planner.test.mjs && node tests/scout.test.mjs && node tests/watch.test.mjs && node tests/affordable.test.mjs && node tests/smoke.mjs"
+    "test": "node tests/planner.test.mjs && node tests/scout.test.mjs && node tests/watch.test.mjs && node tests/overpass.test.mjs && node tests/affordable.test.mjs && node tests/smoke.mjs"
   },
   "devDependencies": {
     "jsdom": "^30.0.1"

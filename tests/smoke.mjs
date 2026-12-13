@@ -140,82 +140,127 @@ async function testGlobalYearFilter(){
   check('resetting to "full history" brings every row back in both sections', dataRows('hpdComplaintsDynamic') === 2 && dataRows('threeOneOneDynamic') === 2);
 }
 
-async function testNearbyOverpassRetrySucceeds(){
-  console.log('\nWhat\'s Nearby: a fully-failed first round of mirrors gets retried once before erroring');
-  // Real public Overpass mirrors were observed to be transiently flaky (verified
-  // live via curl — different mirrors failed vs. succeeded on runs seconds
-  // apart), so a genuine "all 4 mirrors failed" moment doesn't necessarily mean
-  // the data is unreachable — it's worth one full retry before giving up.
-  let overpassCalls = 0;
+// What's Nearby calls our own proxy at /api/overpass, which races the public
+// Overpass mirrors server-side (see api/overpass.js and tests/overpass.test.mjs
+// for the race, retry and empty-answer rules). These tests only cover the
+// browser's side of that contract.
+const GEOCODE_OK = { ok:true, status:200, json: async () => ([{lat:'40.7484', lon:'-73.9857', display_name:'Test Address, Manhattan, NY'}]) };
+function stubLeaflet(window){
+  window.L = {
+    map(){ return { setView(){return this;}, invalidateSize(){}, removeLayer(){} }; },
+    tileLayer(){ return { addTo(){} }; },
+    marker(){ return { bindPopup(){return this;}, addTo(){return this;} }; },
+    divIcon(){ return {}; },
+    layerGroup(){ return { addTo(){return this;} }; }
+  };
+}
+async function searchNearby(window, address){
+  await wait(200);
+  const doc = window.document;
+  doc.querySelector('[data-tab="nearby"]').click();
+  doc.getElementById('nearbyInput').value = address;
+  doc.getElementById('nearbyGoBtn').click();
+  return doc;
+}
+
+async function testNearbyFetchesOnlySelectedCategories(){
+  console.log('\nWhat\'s Nearby: initial search fetches only checked categories, toggle fetches on demand');
+  const queries = [];
+  let directMirrorCalls = 0;
+  const window = newApp(() => async (url, opts) => {
+    const u = String(url);
+    if(u.includes('nominatim')) return GEOCODE_OK;
+    if(u.includes('/api/overpass')){
+      queries.push(JSON.parse(opts.body).query);
+      return { ok:true, status:200, json: async () => ({elements: []}) };
+    }
+    if(u.includes('overpass')) directMirrorCalls++;
+    return { ok:true, status:200, json: async () => [] };
+  });
+  stubLeaflet(window);
+  const doc = await searchNearby(window, 'Test Address');
+  await wait(500);
+  check('initial search makes exactly one /api/overpass request', queries.length === 1);
+  check('the browser never calls a public Overpass mirror directly', directMirrorCalls === 0);
+  check('initial query excludes an unchecked category (parks)', !queries[0]?.includes('leisure'));
+  check('initial query includes a checked category (cafe)', queries[0]?.includes('amenity') && queries[0]?.includes('cafe'));
+
+  const parksToggle = doc.querySelector('.nearby-toggle input[data-cat="parks"]');
+  parksToggle.checked = true;
+  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
+  await wait(500);
+  check('toggling on Parks makes exactly one more request', queries.length === 2);
+  check('that follow-up request only asks for parks, not everything again', queries[1]?.includes('leisure') && !queries[1]?.includes('shop'));
+
+  // Toggling it back on again later shouldn't refetch: already cached.
+  parksToggle.checked = false;
+  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
+  parksToggle.checked = true;
+  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
+  await wait(500);
+  check('re-toggling an already-fetched category does not refetch', queries.length === 2);
+}
+
+async function testNearbyShowsProxyResults(){
+  console.log('\nWhat\'s Nearby: elements returned by the proxy show up in the list');
   const window = newApp(() => async (url) => {
     const u = String(url);
-    if(u.includes('nominatim')) return { ok:true, status:200, json: async () => ([{lat:'40.7484', lon:'-73.9857', display_name:'Test Address, Manhattan, NY'}]) };
-    if(u.includes('overpass')){
-      overpassCalls++;
-      if(overpassCalls <= 4) return Promise.reject(new TypeError('Failed to fetch')); // whole first round fails
-      return { ok:true, status:200, json: async () => ({elements: []}) }; // second round succeeds
+    if(u.includes('nominatim')) return GEOCODE_OK;
+    if(u.includes('/api/overpass')) return { ok:true, status:200, json: async () => ({elements: [
+      {type:'node', lat:40.749, lon:-73.985, tags:{amenity:'cafe', name:'Best Bagel & Coffee'}}
+    ]}) };
+    return { ok:true, status:200, json: async () => [] };
+  });
+  stubLeaflet(window);
+  const doc = await searchNearby(window, 'Test Address');
+  await wait(500);
+  const listHtml = doc.getElementById('nearbyList').innerHTML;
+  check('the cafe from the proxy is listed', listHtml.includes('Best Bagel'));
+  check('does NOT show the empty state', !listHtml.includes('Nothing found'));
+  check('status shows the search succeeded', doc.getElementById('nearbyStatus').innerHTML.includes('Centered on'));
+}
+
+async function testNearbyProxyErrorMessage(){
+  console.log('\nWhat\'s Nearby: a proxy error (every mirror down) shows its detail, once, with no client retry');
+  let calls = 0;
+  const window = newApp(() => async (url) => {
+    const u = String(url);
+    if(u.includes('nominatim')) return GEOCODE_OK;
+    if(u.includes('/api/overpass')){
+      calls++;
+      return { ok:false, status:502, json: async () => ({error:'All Overpass mirrors failed', detail:'Overpass mirror lz4.overpass-api.de timed out'}) };
     }
     return { ok:true, status:200, json: async () => [] };
   });
-  window.L = {
-    map(){ return { setView(){return this;}, invalidateSize(){}, removeLayer(){} }; },
-    tileLayer(){ return { addTo(){} }; },
-    marker(){ return { bindPopup(){return this;}, addTo(){return this;} }; },
-    divIcon(){ return {}; },
-    layerGroup(){ return { addTo(){return this;} }; }
-  };
-  await wait(200);
-  const doc = window.document;
-  doc.querySelector('[data-tab="nearby"]').click();
-  doc.getElementById('nearbyInput').value = 'Test Address';
-  doc.getElementById('nearbyGoBtn').click();
+  stubLeaflet(window);
+  const doc = await searchNearby(window, 'Test Address');
   await wait(500);
-  check('all 4 mirrors were hit twice (one retry round)', overpassCalls === 8);
   const statusText = doc.getElementById('nearbyStatus').innerHTML;
-  check('search still succeeds after the retry', statusText.includes('Centered on') && !statusText.includes('err'));
+  check('the proxy is called once (it does its own retry server-side)', calls === 1);
+  check('the status shows the 502 and the proxy\'s detail', statusText.includes('err') && statusText.includes('502') && statusText.includes('timed out'));
 }
 
-async function testNearbyIgnoresEmptyMirrorInFavorOfRealData(){
-  console.log('\nWhat\'s Nearby: a fast-but-empty mirror does not win over a slower mirror with real data');
-  // Real regression, caught live: overpass.osm.ch answered HTTP 200 with zero
-  // elements for a query that genuinely had 164 matches elsewhere in Manhattan
-  // (confirmed directly against overpass-api.de for the same bbox) — a real
-  // location silently showed "Nothing found within this radius". The fix:
-  // Promise.any's "first to resolve wins" is wrong when "resolve" can mean
-  // "answered fast but empty" — the race must prefer real data over a fast
-  // empty answer, only falling back to empty once nothing better arrives.
-  const window = newApp(() => async (url) => {
+async function testNearbyAbortMessage(){
+  console.log('\nWhat\'s Nearby: a hung proxy request shows a real "timed out" message, not the generic browser one');
+  const window = newApp(win => async (url, opts) => {
     const u = String(url);
-    if(u.includes('nominatim')) return { ok:true, status:200, json: async () => ([{lat:'40.758', lon:'-73.997', display_name:'Near Lincoln Tunnel, Manhattan, NY'}]) };
-    if(u.includes('kumi')){
-      // Fast and wrong — resolves almost immediately with nothing.
-      return { ok:true, status:200, json: async () => ({elements: []}) };
+    if(u.includes('nominatim')) return GEOCODE_OK;
+    if(u.includes('/api/overpass')){
+      return new Promise((resolve, reject) => {
+        opts?.signal?.addEventListener('abort', () => reject(new win.DOMException('signal is aborted without reason', 'AbortError')));
+      });
     }
-    if(u.includes('overpass-api.de') && !u.includes('lz4')){
-      // Slower, but has the real data.
-      await new Promise(r => setTimeout(r, 150));
-      return { ok:true, status:200, json: async () => ({elements: [
-        {type:'node', lat:40.759, lon:-73.996, tags:{amenity:'cafe', name:'Best Bagel & Coffee'}}
-      ]}) };
-    }
-    return new Promise(() => {}); // the other mirrors just hang for this test
+    return { ok:true, status:200, json: async () => [] };
   });
-  window.L = {
-    map(){ return { setView(){return this;}, invalidateSize(){}, removeLayer(){} }; },
-    tileLayer(){ return { addTo(){} }; },
-    marker(){ return { bindPopup(){return this;}, addTo(){return this;} }; },
-    divIcon(){ return {}; },
-    layerGroup(){ return { addTo(){return this;} }; }
-  };
-  await wait(200);
-  const doc = window.document;
-  doc.querySelector('[data-tab="nearby"]').click();
-  doc.getElementById('nearbyInput').value = 'Near Lincoln Tunnel';
-  doc.getElementById('nearbyGoBtn').click();
-  await wait(1000);
-  const listHtml = doc.getElementById('nearbyList').innerHTML;
-  check('the real result from the slower mirror is shown, not "nothing found"', listHtml.includes('Best Bagel'));
-  check('does NOT show the false-negative empty state', !listHtml.includes('Nothing found'));
+  stubLeaflet(window);
+  // The client gives the proxy 45s. Shrink only that timer so the test stays fast.
+  const realSetTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms >= 45000 ? 50 : ms, ...args);
+  const doc = await searchNearby(window, 'Test Address');
+  await wait(500);
+  const statusText = doc.getElementById('nearbyStatus').innerHTML;
+  check('shows a specific "timed out" message', statusText.includes('timed out'));
+  check('does NOT show the generic browser abort message', !statusText.includes('signal is aborted without reason'));
 }
 
 async function testNearbyStripsUnitSuffixBeforeGeocoding(){
@@ -313,87 +358,6 @@ async function testWatchlistListingScraper(){
   check('an already-typed rent is NOT overwritten by a scraped price', doc.querySelector('.cmp-rent')?.value === '3500');
 }
 
-async function testNearbyAbortMessage(){
-  console.log('\nWhat\'s Nearby: hung Overpass mirror shows a real message, not the generic browser one');
-  const window = newApp(win => async (url, opts) => {
-    const u = String(url);
-    if(u.includes('nominatim')) return { ok:true, status:200, json: async () => ([{lat:'40.7484', lon:'-73.9857', display_name:'Test Address, Manhattan, NY'}]) };
-    if(u.includes('overpass')){
-      return new Promise((resolve, reject) => {
-        opts?.signal?.addEventListener('abort', () => reject(new win.DOMException('signal is aborted without reason', 'AbortError')));
-      });
-    }
-    return { ok:true, status:200, json: async () => [] };
-  });
-  window.L = {
-    map(){ return { setView(){return this;}, invalidateSize(){}, removeLayer(){} }; },
-    tileLayer(){ return { addTo(){} }; },
-    marker(){ return { bindPopup(){return this;}, addTo(){return this;} }; },
-    divIcon(){ return {}; },
-    layerGroup(){ return { addTo(){return this;} }; }
-  };
-  await wait(200);
-  const doc = window.document;
-  doc.querySelector('[data-tab="nearby"]').click();
-  doc.getElementById('nearbyInput').value = 'Test Address';
-  doc.getElementById('nearbyGoBtn').click();
-  await wait(41000); // must exceed BOTH retry rounds (20s timeout x 2, since fetchNearbyPOIs retries once)
-  const statusText = doc.getElementById('nearbyStatus').innerHTML;
-  check('shows a specific "timed out" message', statusText.includes('timed out'));
-  check('does NOT show the generic browser abort message', !statusText.includes('signal is aborted without reason'));
-}
-
-async function testNearbyFetchesOnlySelectedCategories(){
-  console.log('\nWhat\'s Nearby: initial search fetches only checked categories, toggle fetches on demand');
-  const overpassQueries = [];
-  const window = newApp(() => async (url, opts) => {
-    const u = String(url);
-    if(u.includes('nominatim')) return { ok:true, status:200, json: async () => ([{lat:'40.7484', lon:'-73.9857', display_name:'Test Address, Manhattan, NY'}]) };
-    if(u.includes('overpass')){
-      overpassQueries.push(opts.body);
-      return { ok:true, status:200, json: async () => ({elements: []}) };
-    }
-    return { ok:true, status:200, json: async () => [] };
-  });
-  window.L = {
-    map(){ return { setView(){return this;}, invalidateSize(){}, removeLayer(){} }; },
-    tileLayer(){ return { addTo(){} }; },
-    marker(){ return { bindPopup(){return this;}, addTo(){return this;} }; },
-    divIcon(){ return {}; },
-    layerGroup(){ return { addTo(){return this;} }; }
-  };
-  await wait(200);
-  const doc = window.document;
-  doc.querySelector('[data-tab="nearby"]').click();
-  doc.getElementById('nearbyInput').value = 'Test Address';
-  doc.getElementById('nearbyGoBtn').click();
-  await wait(500);
-  // Each logical "fetch this category" call races all 4 Overpass mirrors in
-  // parallel (first to answer wins) — so one fetch = 4 queries, all carrying
-  // the same body. That's expected; what matters is the body content and how
-  // many *distinct* fetch calls happened (queries.length / MIRROR_COUNT).
-  const MIRROR_COUNT = 4;
-  check(`initial search fires exactly one round of mirror queries (${MIRROR_COUNT} requests)`, overpassQueries.length === MIRROR_COUNT);
-  check('initial query excludes an unchecked category (parks)', !overpassQueries[0]?.includes('leisure'));
-  check('initial query includes a checked category (cafe)', overpassQueries[0]?.includes('amenity') && overpassQueries[0]?.includes('cafe'));
-
-  const parksToggle = doc.querySelector('.nearby-toggle input[data-cat="parks"]');
-  parksToggle.checked = true;
-  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
-  await wait(500);
-  check(`toggling on Parks fires exactly one more round (${MIRROR_COUNT * 2} requests total)`, overpassQueries.length === MIRROR_COUNT * 2);
-  const parksQuery = overpassQueries[MIRROR_COUNT];
-  check('that follow-up round only asks for parks, not everything again', parksQuery?.includes('leisure') && !parksQuery?.includes('shop'));
-
-  // Toggling it back on again later shouldn't refetch — already cached.
-  parksToggle.checked = false;
-  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
-  parksToggle.checked = true;
-  parksToggle.dispatchEvent(new window.Event('change', {bubbles:true}));
-  await wait(500);
-  check('re-toggling an already-fetched category does not refetch', overpassQueries.length === MIRROR_COUNT * 2);
-}
-
 async function testMultiNeighborhoodCheckboxes(){
   console.log('\nFind Listings: multi-neighborhood checkbox dropdown');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -449,10 +413,10 @@ async function testRetryButton(){
   await testRetryButton();
   await testWatchlistListingScraper();
   await testNearbyFetchesOnlySelectedCategories();
-  await testNearbyOverpassRetrySucceeds();
-  await testNearbyIgnoresEmptyMirrorInFavorOfRealData();
+  await testNearbyShowsProxyResults();
+  await testNearbyProxyErrorMessage();
   await testNearbyStripsUnitSuffixBeforeGeocoding();
-  await testNearbyAbortMessage(); // slowest (~41s) — runs last
+  await testNearbyAbortMessage();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
