@@ -5,7 +5,7 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 
 ## Run and test
 - Serve locally: `python3 -m http.server 8765` (api/ functions do not run this way).
-- Tests: `node tests/smoke.mjs`, `node tests/planner.test.mjs`, `node tests/watch.test.mjs`.
+- Tests: `node tests/smoke.mjs`, `node tests/planner.test.mjs`, `node tests/watch.test.mjs`, `node tests/scout.test.mjs`.
 - tests/smoke.mjs needs jsdom: `npm install --no-save jsdom`.
 
 ## Working rules

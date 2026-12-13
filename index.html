@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="NYC Bldg Report">
 <meta name="description" content="Research NYC apartments — HPD violations, complaints, evictions, landlord history, transit and safety — from public NYC Open Data.">
 
-<link rel="stylesheet" href="/css/styles.css?v=w5">
+<link rel="stylesheet" href="/css/styles.css?v=scout1">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -23,7 +23,8 @@
      instead of waiting until the parser reaches the bottom of <body> the way
      the old inline placement did. Same execution order, faster start. -->
 <script src="/js/app.js?v=w4e" defer></script>
-<script src="/js/affordable-live.js?v=3" defer></script>
+<script src="/js/affordable-live.js?v=4" defer></script>
+<script src="/js/scout.js?v=1" defer></script>
 <script src="/js/planner-engine.js?v=2" defer></script>
 <script src="/js/planner.js?v=4" defer></script>
 
@@ -69,6 +70,10 @@
       <button class="tab-btn" data-tab="nearby" role="tab" aria-selected="false">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 C 5.2 2 3 4 3 6.8 C 3 10.5 8 14 8 14 C 8 14 13 10.5 13 6.8 C 13 4 10.8 2 8 2 Z"/><circle cx="8" cy="6.8" r="1.8"/></svg>
         What's Nearby
+      </button>
+      <button class="tab-btn" data-tab="scout" role="tab" aria-selected="false">
+        <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/></svg>
+        Scout
       </button>
       <button class="tab-btn" data-tab="affordable" role="tab" aria-selected="false">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 L8 2.5 L14 7 L14 13 L2 13 Z"/><path d="M8 6.5 L8 11 M6.5 8 L9.5 8 M6.5 10 L9.5 10"/></svg>
@@ -186,6 +191,29 @@
       <div id="nearbyStatus" class="nearby-status"></div>
       <div id="nearbyMap" class="nearby-map"></div>
       <div id="nearbyList"></div>
+    </div>
+  </div>
+
+  <div id="tab-scout" class="tab-panel">
+    <div class="card no-tilt">
+      <div class="section-title"><h2>Daily apartment scout</h2></div>
+      <p class="hint">Market-rate Manhattan listings from your daily StreetEasy scout. Run a building report to check violations, complaints and evictions before you tour.</p>
+      <div class="row3" style="margin-top:14px;">
+        <div class="field"><label for="scoutMode">Show</label>
+          <select id="scoutMode"><option value="latest">Newest daily listings</option><option value="saved">Saved apartments</option></select></div>
+        <div class="field"><label for="scoutHood">Neighborhood</label>
+          <select id="scoutHood"><option value="">All</option></select></div>
+        <div class="field"><label for="scoutMax">Max net rent</label>
+          <input type="number" id="scoutMax" min="0" step="100" placeholder="e.g. 3500"></div>
+      </div>
+      <div class="row3" style="margin-top:10px;">
+        <div class="field"><label for="scoutBeds">Bedrooms</label>
+          <select id="scoutBeds"><option value="">Any</option><option value="1">1</option><option value="2+">2 or more</option></select></div>
+        <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutCats"> Cats OK</label></div>
+        <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutWD"> Washer/dryer in unit</label></div>
+      </div>
+      <p class="hint" id="scoutCount" aria-live="polite"></p>
+      <div id="scoutList"></div>
     </div>
   </div>
 
