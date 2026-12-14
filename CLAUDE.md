@@ -9,7 +9,7 @@ Deployed on Vercel. Data comes from NYC Open Data, queried in the browser.
 
 ## Working rules
 - Branch for each change and open a pull request. Ask before merging to main.
-- Bump the `?v=` on a script tag in index.html when you change that file.
+- After changing any js/ or css/ file, run `npm run versions` (sets each `?v=` in index.html to the file hash; `npm test` fails if one is stale).
 - Add a smoke test for any bug that was not obvious from the code.
 - Check address matching against live data: numbered streets appear as 5, 5TH and FIFTH.
 
