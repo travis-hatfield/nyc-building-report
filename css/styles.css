@@ -1956,3 +1956,251 @@
   .pl-lbl{fill:#fff; font-weight:600; pointer-events:none; paint-order:stroke; stroke:rgba(0,0,0,.35); stroke-width:1.2px;}
   .pl-item.sel > rect:first-child{stroke:var(--accent2); stroke-width:3;}
   .pl-item.bad > rect:first-child{stroke:#e5484d; stroke-width:3;}
+
+  /* =====================================================================
+     SUBWAY SIGNAL THEME (Dec 2026)
+     ---------------------------------------------------------------------
+     Final override layer, picked by Travis from three design directions.
+     White ground (near black at night), bold black rules, Inter Tight
+     headings, and the NYC subway line colors as the one categorical
+     palette for charts, icon bullets and status. Flat: no glass, no
+     tilt, no gradient glows. Class names are untouched; only paint.
+     ===================================================================== */
+  :root, :root[data-theme="light"]{
+    --line-red:#ee352e; --line-blue:#0039a6; --line-green:#00933c; --line-orange:#ff6319;
+    --line-yellow:#fccc0a; --line-purple:#b933ad; --line-lime:#6cbe45; --line-grey:#808183;
+    --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f4; --panel-hi:#ececec;
+    --border:#dedede; --text:#111111; --muted:#5a5a5a; --rule:#111111;
+    --accent:#0039a6; --accent2:#0039a6; --accent3:#0039a6; --link:#0039a6;
+    --good:#00843a; --warn:#b85c00; --bad:#d0281f;
+    --grad-accent:#111111;
+    --shadow-sm:none; --shadow-md:none; --shadow-lg:0 18px 40px -18px rgba(0,0,0,.25);
+    --shadow-elev-1:none; --shadow-elev-2:none; --shadow-elev-hover:none; --shadow-btn-primary:none;
+    --ring:0 0 0 3px rgba(0,57,166,.35); --glow:none;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f0f0f; --panel:#171717; --panel2:#1f1f1f; --panel-hi:#262626;
+      --border:#2f2f2f; --text:#f3f3f3; --muted:#a9a9a9; --rule:#f3f3f3;
+      --accent:#5a8dff; --accent2:#5a8dff; --accent3:#5a8dff; --link:#7fa6ff;
+      --line-blue:#3f74e0; --line-grey:#a7a9ac;
+      --good:#2fbf6a; --warn:#ffb020; --bad:#ff5b50;
+      --grad-accent:#f3f3f3;
+      --shadow-elev-1:none; --shadow-elev-2:none; --shadow-elev-hover:none; --shadow-btn-primary:none;
+      --ring:0 0 0 3px rgba(90,141,255,.45);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0f0f0f; --panel:#171717; --panel2:#1f1f1f; --panel-hi:#262626;
+    --border:#2f2f2f; --text:#f3f3f3; --muted:#a9a9a9; --rule:#f3f3f3;
+    --accent:#5a8dff; --accent2:#5a8dff; --accent3:#5a8dff; --link:#7fa6ff;
+    --line-blue:#3f74e0; --line-grey:#a7a9ac;
+    --good:#2fbf6a; --warn:#ffb020; --bad:#ff5b50;
+    --grad-accent:#f3f3f3;
+    --shadow-elev-1:none; --shadow-elev-2:none; --shadow-elev-hover:none; --shadow-btn-primary:none;
+    --ring:0 0 0 3px rgba(90,141,255,.45);
+  }
+
+  /* -------- Base -------- */
+  body, :root:not([data-theme="light"]) body, :root[data-theme="dark"] body{
+    background:var(--bg); background-image:none;
+    font-family:Inter, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    letter-spacing:-.006em;
+  }
+  h1, h2, h3, .hero-title, .section-title h2, .stat .n, .letter-huge, .score-line{
+    font-family:"Inter Tight", Inter, -apple-system, "Segoe UI", Arial, sans-serif;
+  }
+  ::selection{ background:var(--line-yellow); color:#111; }
+
+  /* -------- Header: thick black rule, round red bullet -------- */
+  .apple-nav, :root:not([data-theme="light"]) .apple-nav, :root[data-theme="dark"] .apple-nav{
+    background:var(--bg); backdrop-filter:none; -webkit-backdrop-filter:none;
+    border-top:10px solid var(--rule); border-bottom:1px solid var(--border);
+  }
+  h1{ font-weight:800; letter-spacing:-.025em; font-size:clamp(22px, 3.2vw, 30px); }
+  .h1-icon{
+    width:34px; height:34px; border-radius:50%; background:var(--line-red); color:#fff;
+    font-size:.85rem; box-shadow:none;
+  }
+
+  /* -------- Tabs: pills, active one solid black -------- */
+  .tabs{ gap:6px; padding-top:4px; padding-bottom:10px; border-bottom:none; }
+  .tab-btn{
+    border:none; border-radius:999px; padding:9px 14px; top:0;
+    font-weight:600; color:var(--text); background:var(--panel2);
+  }
+  .tab-btn:hover:not(.active){ background:var(--panel-hi); color:var(--text); }
+  .tab-btn.active{ background:var(--text); color:var(--bg); border-bottom-color:transparent; }
+
+  /* -------- Buttons -------- */
+  button, .report-hero .hero-ctas button{
+    background:var(--text); color:var(--bg); border-radius:999px;
+    font-weight:700; box-shadow:none; background-image:none;
+  }
+  button:hover:not(:disabled), .report-hero .hero-ctas button:hover:not(:disabled){
+    background:var(--line-blue); color:#fff; box-shadow:none; transform:none;
+  }
+  button.secondary{ background:var(--bg); color:var(--text); border:1.5px solid var(--text); }
+  button.secondary:hover:not(:disabled){ background:var(--text); color:var(--bg); }
+  button:focus-visible{ outline:3px solid var(--line-blue); outline-offset:2px; box-shadow:none; }
+  .report-hero .hero-ctas .cta-text{ background:none; color:var(--link); font-weight:600; }
+  .report-hero .hero-ctas .cta-text:hover{ background:none; color:var(--link); }
+
+  /* -------- Cards: flat, heavy top rule, no tilt -------- */
+  .card, .card:hover, .card[data-tilt-active]{
+    background:var(--panel); background-image:none;
+    border:1px solid var(--border); border-top:4px solid var(--rule); border-radius:6px;
+    box-shadow:none; transform:none !important;
+  }
+  .card::after{ display:none; }
+  .section-title h2{ font-weight:800; letter-spacing:-.02em; }
+  .eyebrow-label, .report-hero .eyebrow, .grade-canvas .eyebrow{ color:var(--muted); letter-spacing:.02em; text-transform:none; font-size:13px; font-weight:600; }
+
+  /* Icon badges become round subway bullets */
+  .icon-badge{ border-radius:50%; box-shadow:none; }
+  .icon-badge.hue-1{ background:var(--line-blue); }
+  .icon-badge.hue-2{ background:var(--line-purple); }
+  .icon-badge.hue-3{ background:var(--line-green); }
+  .icon-badge.hue-4{ background:var(--line-orange); }
+  .icon-badge.hue-5{ background:var(--line-red); }
+  .icon-badge.hue-6{ background:var(--line-lime); }
+  .icon-badge.hue-7{ background:var(--line-yellow); }
+
+  /* -------- Inputs -------- */
+  input[type=text], input[type=number], input[type=email], input[type=url], select, textarea{
+    border:1.5px solid var(--border); border-radius:8px; background:var(--panel);
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus, textarea:focus{
+    border-color:var(--text); box-shadow:var(--ring);
+  }
+
+  /* -------- Stat figures: big numbers over a black rule -------- */
+  .stat, .stat.good, .stat.warn, .stat.bad{
+    background:transparent; background-image:none; border:none; border-top:3px solid var(--rule);
+    border-radius:0; padding:10px 2px 6px;
+  }
+  .stat .n{ font-size:clamp(28px, 3.4vw, 38px); font-weight:800; line-height:1.05; }
+  .stat .l{ font-size:13px; color:var(--muted); }
+  .stat.good{ border-top-color:var(--line-green); }
+  .stat.warn{ border-top-color:var(--line-orange); }
+  .stat.bad{ border-top-color:var(--line-red); }
+  .stat.clickable:hover{ background:var(--panel2); transform:none; box-shadow:none; }
+  .stat.clickable.active{ background:var(--panel2); box-shadow:none; border-top-color:var(--line-blue); }
+
+  /* -------- Grade: round signal bullets -------- */
+  .grade-badge{ border-width:2px; font-weight:700; }
+  .grade-A, .grade-B{ background:color-mix(in srgb, var(--line-green) 12%, transparent); color:var(--good); border-color:var(--line-green); }
+  .grade-C{ background:color-mix(in srgb, var(--line-orange) 14%, transparent); color:var(--warn); border-color:var(--line-orange); }
+  .grade-D, .grade-F{ background:color-mix(in srgb, var(--line-red) 12%, transparent); color:var(--bad); border-color:var(--line-red); }
+  .grade-canvas, .grade-canvas.grade-A, .grade-canvas.grade-B, .grade-canvas.grade-C, .grade-canvas.grade-D, .grade-canvas.grade-F{ background:none; background-image:none; box-shadow:none; }
+  .grade-canvas .letter-huge{
+    font-weight:800; background:none; -webkit-text-fill-color:currentColor; text-shadow:none; filter:none;
+  }
+  .grade-canvas .score-line{ font-weight:800; }
+
+  /* -------- Report hero: left-aligned headline, colored skyline -------- */
+  .report-hero{ text-align:left; padding:36px 0 28px; border-radius:0; border-bottom:4px solid var(--rule); }
+  .report-hero .hero-title{ font-weight:800; letter-spacing:-.035em; }
+  .report-hero .hero-sub{ margin-left:0; }
+  .report-hero .rating-line, .report-hero .hero-ctas{ justify-content:flex-start; }
+  .report-hero .hero-skyline{ color:var(--line-blue); opacity:.12; }
+
+  /* -------- Case File cards follow the theme instead of a paper look -------- */
+  .case-file-card, :root:not([data-theme="light"]) .case-file-card{
+    --cf-paper:var(--panel); --cf-panel:var(--panel); --cf-ink:var(--text); --cf-rule:var(--border);
+    --cf-accent:var(--line-blue); --cf-good:var(--good); --cf-warn:var(--warn); --cf-bad:var(--bad); --cf-muted:var(--muted);
+  }
+  .case-file-card .cf-head h2{ font-family:"Inter Tight", Inter, sans-serif; font-weight:800; }
+  .case-file .cf-seal{ font-family:"Inter Tight", Inter, sans-serif; font-weight:800; transform:none; border-width:3px; }
+
+  /* -------- Misc surfaces -------- */
+  .badge{ background:var(--panel2); border-color:transparent; color:var(--text); }
+  .top-links a{ border:1.5px solid var(--text); background:var(--bg); font-weight:600; }
+  .top-links a:hover{ background:var(--text); color:var(--bg); }
+  .global-year-row, .disclaimer, .filter-note, .fun-fact, .guess-banner{ background:var(--panel2); border:none; border-radius:6px; }
+  th{ color:var(--text); border-bottom:2px solid var(--rule); }
+  .table-scroll{ border-radius:6px; }
+  .table-scroll thead th{ background:var(--panel); }
+
+  /* -------- Trends at a Glance (trends.js) -------- */
+  .tr-grid{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:28px; }
+  @media (max-width:760px){ .tr-grid{ grid-template-columns:minmax(0,1fr); } }
+  .tr-h{ font-size:16px; font-weight:800; margin:0 0 10px; }
+  .tr-chart{
+    display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px;
+    height:220px; padding-bottom:4px; border-bottom:2px solid var(--rule);
+  }
+  .tr-col{ display:flex; flex-direction:column; min-width:0; }
+  .tr-bars{ flex:1; display:flex; align-items:flex-end; justify-content:center; gap:2px; }
+  .tr-bar{ flex:1; max-width:18px; min-height:2px; border-radius:3px 3px 0 0; position:relative; }
+  .tr-bar b{ position:absolute; bottom:100%; left:50%; transform:translateX(-50%); font-size:11px; font-weight:600; color:var(--muted); padding-bottom:2px; }
+  @media (max-width:520px){ .tr-bar b{ display:none; } }
+  .tr-year{ font-size:12px; text-align:center; color:var(--muted); padding-top:6px; white-space:nowrap; }
+  .tr-legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; margin-top:10px; }
+  .tr-legend i{ display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .tr-heat{ display:grid; grid-template-columns:3em repeat(12, minmax(0,1fr)); gap:3px; font-size:12px; }
+  .tr-heat .tr-m{ text-align:center; color:var(--muted); }
+  .tr-heat .tr-hy{ color:var(--muted); align-self:center; }
+  .tr-heat i{ display:block; height:22px; border-radius:50%; aspect-ratio:1; margin:auto; max-width:100%; background:var(--panel2); }
+  .tr-heat i.lv1{ background:#f8c4c1; }
+  .tr-heat i.lv2{ background:#f38a83; }
+  .tr-heat i.lv3{ background:var(--line-red); }
+  .tr-heat i.lv4{ background:#9e1b15; }
+  .tr-split{ display:flex; height:20px; border-radius:999px; overflow:hidden; background:var(--panel2); }
+  .tr-split span{ display:block; height:100%; }
+
+  /* Overrides for !important rules in the earlier 3D and scroll-story layers. */
+  .tab-btn.active{ background:var(--text) !important; color:var(--bg); }
+  .tab-btn:not(.active){ background:var(--panel2) !important; }
+  .tab-btn:hover:not(.active){ background:var(--panel-hi) !important; }
+  #results .card:not(.case-file-card):not(.worst-landlord-banner):not(.rent-stab-banner):not(.external-sources){
+    border-top:4px solid var(--rule) !important;
+    padding:40px 0 48px !important;
+  }
+  #results .card:not(.case-file-card):not(.external-sources) .section-title{
+    align-items:flex-start; text-align:left; margin-bottom:22px;
+  }
+  #results .card:not(.case-file-card):not(.external-sources) .section-title h2{
+    font-weight:800; letter-spacing:-.03em; max-width:none;
+  }
+  #results .card:not(.case-file-card):not(.external-sources):not(#sec-listings) > .body{ max-width:none; }
+  #results #sec-redflags .body > p, #results #sec-listings > .hint{ text-align:left; margin-left:0; }
+  #results #sec-listings .top-links{ justify-content:flex-start; }
+  .worst-landlord-banner, .rent-stab-banner{ border-radius:6px !important; border-left-width:6px !important; box-shadow:none !important; max-width:none; }
+  .tr-heat i{ height:auto; width:100%; max-width:22px; }
+
+  /* Grade gauge: the ring stays, its center becomes a solid subway bullet. */
+  .grade-disc, .grade-disc.grade-A, .grade-disc.grade-B, .grade-disc.grade-C, .grade-disc.grade-D, .grade-disc.grade-F{ background:none; border:none; }
+  .grade-disc-center{
+    width:156px; height:156px; border-radius:50%; justify-content:center;
+    background:var(--line-green); color:#fff;
+  }
+  .grade-disc.grade-C .grade-disc-center{ background:var(--line-orange); }
+  .grade-disc.grade-D .grade-disc-center, .grade-disc.grade-F .grade-disc-center{ background:var(--line-red); }
+  .grade-disc-center .letter-huge{ color:#fff !important; line-height:1; }
+  .grade-disc-center .score-line, .grade-disc-center .score-line small{ color:#fff; font-size:18px; }
+  body.parallax-active .grade-canvas .letter-huge{ transform:none; }
+  #results .card:not(.case-file-card):not(.external-sources) .section-title h2{ font-size:clamp(24px, 2.8vw, 34px); }
+  .grade-disc.score-gauge{ display:inline-grid; }
+
+  /* Subway-line stripe under the black rule, and a line color per tab icon. */
+  .apple-nav, :root:not([data-theme="light"]) .apple-nav, :root[data-theme="dark"] .apple-nav{
+    background:
+      linear-gradient(90deg, var(--line-red) 0 16.66%, var(--line-orange) 0 33.33%, var(--line-yellow) 0 50%,
+        var(--line-green) 0 66.66%, var(--line-blue) 0 83.33%, var(--line-purple) 0) top / 100% 5px no-repeat,
+      var(--bg);
+  }
+  .tab-btn .tab-icon{ opacity:1; }
+  .tab-btn:nth-child(7n+1) .tab-icon{ color:var(--line-red); }
+  .tab-btn:nth-child(7n+2) .tab-icon{ color:var(--line-orange); }
+  .tab-btn:nth-child(7n+3) .tab-icon{ color:var(--line-green); }
+  .tab-btn:nth-child(7n+4) .tab-icon{ color:var(--line-blue); }
+  .tab-btn:nth-child(7n+5) .tab-icon{ color:var(--line-purple); }
+  .tab-btn:nth-child(7n+6) .tab-icon{ color:var(--line-lime); }
+  .tab-btn:nth-child(7n+7) .tab-icon{ color:#c99a00; }
+  .tab-btn.active .tab-icon{ color:var(--bg); }
+  @media (max-width:640px){
+    #results .card:not(.case-file-card):not(.worst-landlord-banner):not(.rent-stab-banner):not(.external-sources){
+      padding:32px 16px 36px !important;
+    }
+  }

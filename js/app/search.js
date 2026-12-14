@@ -128,6 +128,14 @@ async function runSearch(){
       <div id="worstLandlordSlot"></div>
       <div id="rentStabSlot"></div>
 
+      <!-- Trends at a glance: yearly violations/complaints/311 bars, monthly
+           call heatmap, open-violation class split. Filled from the rows the
+           datasets below already fetched (see trends.js). -->
+      <div class="card full" id="sec-trends">
+        ${cardHead('📈', 1, '<div class="section-title"><h2>Trends at a Glance</h2></div>')}
+        <div class="body">${loadingBlock('violation and complaint trends')}</div>
+      </div>
+
       <!-- Composite Livability Score: one weighted 0-100 number rolling up
            Building Health, Safety, Transit, Amenities, Noise, and Wellness —
            each category expandable to show the underlying data, same spirit
@@ -356,6 +364,11 @@ async function runSearch(){
 
   // Grade, red flags, and contacts DO need the full record — wait on all.
   await allDatasetsSettled;
+  const trendsBody = document.querySelector('#sec-trends .body');
+  if(trendsBody){
+    try{ trendsBody.innerHTML = renderTrends(resultsByKey); }
+    catch(e){ trendsBody.innerHTML = `<p class="empty">Couldn't draw the trend charts for this building.</p>`; }
+  }
   currentLoadDatasetSection = loadDatasetSection; // the one delegated click listener (below, bound once) reads this
 
   // Case File year filters: on change, replace only the "dynamic" zone inside
