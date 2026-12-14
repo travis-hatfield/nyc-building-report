@@ -2429,3 +2429,4 @@
 .calc-gauge-ticks span:last-child{ transform:translateX(-100%); }
 .calc-ok{ color:var(--good); }
 .calc-short{ color:var(--bad); }
+.recent-example small{ font-weight:400; }

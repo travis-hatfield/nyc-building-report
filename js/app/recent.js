@@ -5,6 +5,11 @@
 
 const RECENT_KEY = 'nycRecentSearches';
 const RECENT_MAX = 6;
+const RECENT_EXAMPLES = [
+  {name:'The Dakota',  houseNumber:'1',    street:'West 72 Street', borough:'MANHATTAN'},
+  {name:'The Ansonia', houseNumber:'2109', street:'Broadway',       borough:'MANHATTAN'},
+  {name:'Clock Tower', houseNumber:'1',    street:'Main Street',    borough:'BROOKLYN'}
+];
 
 function loadRecentSearches(){
   try{
@@ -33,8 +38,15 @@ function renderRecentSearches(){
   const slot = document.getElementById('recentSearches');
   if(!slot) return;
   const list = loadRecentSearches();
-  slot.hidden = !list.length;
-  if(!list.length){ slot.innerHTML = ''; return; }
+  slot.hidden = false;
+  if(!list.length){
+    // First visit: a few well-known buildings to try, so the report is one tap away.
+    slot.innerHTML = `<span class="recent-label">Try</span>${RECENT_EXAMPLES.map((r, i) => `
+      <button type="button" class="recent-chip recent-example" data-example="${i}" title="Run a sample report">
+        <span>${esc(r.name)}<small>, ${esc(r.houseNumber)} ${esc(r.street)}</small></span>
+      </button>`).join('')}`;
+    return;
+  }
   slot.innerHTML = `<span class="recent-label">Recent</span>${list.map((r, i) => `
     <button type="button" class="recent-chip" data-i="${i}" title="Run this report again">
       ${r.grade ? `<span class="recent-grade grade-${esc(r.grade)}">${esc(r.grade)}</span>` : ''}
@@ -51,7 +63,9 @@ document.getElementById('recentSearches')?.addEventListener('click', e => {
   }
   const chip = e.target.closest('.recent-chip');
   if(!chip) return;
-  const r = loadRecentSearches()[Number(chip.dataset.i)];
+  const r = chip.dataset.example !== undefined
+    ? RECENT_EXAMPLES[Number(chip.dataset.example)]
+    : loadRecentSearches()[Number(chip.dataset.i)];
   if(!r) return;
   document.getElementById('houseNumber').value = r.houseNumber;
   document.getElementById('streetName').value = r.street;
