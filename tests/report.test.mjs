@@ -165,7 +165,23 @@ async function testScoutTypicalRent(){
   window.close();
 }
 
+async function testPeerStats(){
+  console.log('\nNeighborhood comparison');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const peerStats = window.eval('peerStats');
+  const keys = ['a','b','c','d','e','f','g','h','i','j'];
+  const opens = new window.Map([['a',1],['b',2],['c',3],['d',4],['e',10]]);
+  const s = peerStats(3, keys, opens);
+  check('counts buildings with fewer and more open violations', s.fewer === 7 && s.more === 2);
+  check('percentages and median', s.pctBetterThan === 70 && s.pctWorseThan === 20 && s.median === 1);
+  check('too few buildings gives no comparison', peerStats(1, ['a','b'], opens) === null);
+  check('a clean building reads as good', window.eval('peerHtml')('CLINTON', 0, peerStats(0, keys, opens)).includes('peer-compare good'));
+  window.close();
+}
+
 (async () => {
+  await testPeerStats();
   await testScoutTypicalRent();
   await testAffordableMix();
   await testRecentSearches();
