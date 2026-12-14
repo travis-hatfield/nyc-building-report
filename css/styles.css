@@ -2204,3 +2204,4 @@
       padding:32px 16px 36px !important;
     }
   }
+  .tr-bar.tr-na{ height:0 !important; min-height:0; background:none !important; }
