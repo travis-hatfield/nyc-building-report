@@ -691,14 +691,16 @@ async function toggleDobDetail(row){
   if(next && next.classList.contains('detail-row')){
     next.remove();
     row.classList.remove('open');
+    row.setAttribute('aria-expanded', 'false');
     return;
   }
   row.parentNode.querySelectorAll('tr.detail-row').forEach(tr => tr.remove());
-  row.parentNode.querySelectorAll('tr.expandable.open').forEach(tr => tr.classList.remove('open'));
+  row.parentNode.querySelectorAll('tr.expandable.open').forEach(tr => { tr.classList.remove('open'); tr.setAttribute('aria-expanded', 'false'); });
 
   const r = dobComplaintRows[Number(row.dataset.idx)];
   if(!r) return;
   row.classList.add('open');
+  row.setAttribute('aria-expanded', 'true');
   const placeholder = document.createElement('tr');
   placeholder.className = 'detail-row';
   placeholder.innerHTML = `<td colspan="4" class="muted">Loading complaint detail…</td>`;
@@ -761,6 +763,12 @@ resultsEl.addEventListener('keydown', e => {
   if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('livability-cat')){
     e.preventDefault();
     toggleLivabilityCat(e.target);
+    return;
+  }
+  // DOB complaint rows open their detail row from the keyboard too.
+  if((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr.expandable')){
+    e.preventDefault();
+    toggleDobDetail(e.target);
   }
 });
 function toggleLivabilityCat(el){

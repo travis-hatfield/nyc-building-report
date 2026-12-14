@@ -9,6 +9,8 @@ function switchTab(tab){
     const active = b.dataset.tab === tab;
     b.classList.toggle('active', active);
     b.setAttribute('aria-selected', active ? 'true' : 'false');
+    // Roving tabindex: only the selected tab is in the Tab order; arrow keys move between tabs.
+    b.tabIndex = active ? 0 : -1;
   });
   if(tab === 'watchlist'){
     renderWatchlistPanel();
@@ -30,6 +32,22 @@ function switchTab(tab){
   }
 }
 document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+// Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern,
+// automatic activation). Left/Right for the horizontal bar; Up/Down too, since the
+// bar wraps on narrow screens.
+document.querySelector('[role="tablist"]')?.addEventListener('keydown', e => {
+  const tabs = [...document.querySelectorAll('.tab-btn')];
+  const i = tabs.indexOf(e.target.closest('.tab-btn'));
+  if(i < 0) return;
+  const last = tabs.length - 1;
+  const next = {ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: last}[e.key];
+  if(next === undefined) return;
+  e.preventDefault();
+  const target = tabs[(next + tabs.length) % tabs.length];
+  // click() rather than switchTab(), so tabs that lazy-load on click (Scout, Affordable) still start.
+  target.click();
+  target.focus();
+});
 // Generic "jump to another tab" link, used inline in hint copy (e.g. Explore a
 // Neighborhood pointing back to Check an Address) — bound once at the document
 // level since these links can appear inside any card, not just resultsEl.

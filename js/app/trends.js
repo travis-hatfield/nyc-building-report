@@ -74,6 +74,10 @@ function renderTrends(resultsByKey, nowDate){
         }).join('')}</div>
         <span class="tr-year">'${String(y).slice(2)}${y === nowYear ? '*' : ''}</span>
       </div>`).join('');
+  // Screen readers get the numbers as text in place of the bars.
+  // Built only from fixed labels and numbers, so it needs no escaping.
+  const barsLabel = series.map(s => `${s.label} by year: ` +
+    years.filter(y => !(s.truncated && y < s.firstFull)).map(y => `${y}, ${s.counts[y] || 0}`).join('; ')).join('. ');
   const legend = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('');
 
   // Heatmap: HPD complaints + 311, the two "tenants calling about problems" feeds.
@@ -84,7 +88,12 @@ function renderTrends(resultsByKey, nowDate){
   const grid = trendMonthGrid(calls, nowYear);
   const heatMax = Math.max(1, ...Object.values(grid).flat());
   const heatLevel = n => n === 0 ? 0 : Math.min(4, Math.ceil(n / heatMax * 4));
-  const heat = `<div class="tr-heat" role="table" aria-label="Complaints and 311 requests by month">
+  let peak = {n: 0};
+  Object.entries(grid).forEach(([y, arr]) => arr.forEach((n, i) => { if(n > peak.n) peak = {n, label: `${TREND_MONTHS[i]} ${y}`}; }));
+  const heatTotal = Object.values(grid).flat().reduce((a, b) => a + b, 0);
+  const heatLabel = `HPD complaints and 311 requests by month since January ${nowYear - 2}: ${heatTotal} in all` +
+    (peak.n ? `, busiest month ${peak.label} with ${peak.n}.` : '.');
+  const heat = `<div class="tr-heat" role="img" aria-label="${heatLabel}">
       <span></span>${TREND_MONTHS.map(m => `<span class="tr-m">${m[0]}</span>`).join('')}
       ${Object.entries(grid).map(([y, arr]) => `<span class="tr-hy">${y}</span>` +
         arr.map((n, i) => `<i class="lv${heatLevel(n)}" title="${TREND_MONTHS[i]} ${y}: ${n}"></i>`).join('')).join('')}
@@ -96,7 +105,7 @@ function renderTrends(resultsByKey, nowDate){
   const classColor = {A:'var(--line-green)', B:'var(--line-yellow)', C:'var(--line-red)'};
   const classWord = {A:'non-hazardous', B:'hazardous', C:'immediately hazardous'};
   const split = open.length
-    ? `<div class="tr-split">${cls.filter(x => x.n).map(x => `<span style="width:${x.n / open.length * 100}%;background:${classColor[x.c]}" title="Class ${x.c}: ${x.n}"></span>`).join('')}</div>
+    ? `<div class="tr-split" aria-hidden="true">${cls.filter(x => x.n).map(x => `<span style="width:${x.n / open.length * 100}%;background:${classColor[x.c]}" title="Class ${x.c}: ${x.n}"></span>`).join('')}</div>
        <div class="tr-legend">${cls.map(x => `<span><i style="background:${classColor[x.c]}"></i>Class ${x.c} (${classWord[x.c]}): <b>${x.n}</b></span>`).join('')}</div>`
     : `<p class="empty" style="padding:4px 0;">No open violations right now.</p>`;
 
@@ -109,7 +118,7 @@ function renderTrends(resultsByKey, nowDate){
     <div class="tr-grid">
       <div>
         <h3 class="tr-h">By year</h3>
-        <div class="tr-chart">${bars}</div>
+        <div class="tr-chart" role="img" aria-label="${barsLabel}">${bars}</div>
         <div class="tr-legend">${legend}</div>
       </div>
       <div>

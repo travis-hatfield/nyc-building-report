@@ -524,6 +524,33 @@ async function testBuildingAlerts(){
   check('viewing the alerts clears the tab count', !doc.querySelector('[data-tab="watchlist"] .alert-dot'));
 }
 
+async function testTabKeyboardNavigation(){
+  console.log('\nTabs: arrow keys and ARIA wiring');
+  const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
+  await wait(100);
+  const doc = window.document;
+  const tabs = [...doc.querySelectorAll('[role="tab"]')];
+  check('every tab controls an existing tabpanel', tabs.length > 0 && tabs.every(t => {
+    const panel = doc.getElementById(t.getAttribute('aria-controls'));
+    return panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === t.id;
+  }));
+  check('only the selected tab is in the Tab order', tabs.filter(t => t.tabIndex === 0).length === 1 && tabs[0].tabIndex === 0);
+  const key = k => doc.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {key:k, bubbles:true}));
+  tabs[0].focus();
+  key('ArrowRight');
+  check('ArrowRight selects and focuses the next tab', doc.activeElement === tabs[1] && tabs[1].getAttribute('aria-selected') === 'true'
+    && doc.getElementById(tabs[1].getAttribute('aria-controls')).classList.contains('active'));
+  key('End');
+  check('End jumps to the last tab', doc.activeElement === tabs[tabs.length - 1] && tabs[tabs.length - 1].tabIndex === 0 && tabs[0].tabIndex === -1);
+  key('ArrowRight');
+  check('ArrowRight wraps from the last tab to the first', doc.activeElement === tabs[0]);
+  key('ArrowLeft');
+  check('ArrowLeft wraps from the first tab to the last', doc.activeElement === tabs[tabs.length - 1]);
+  key('Home');
+  check('Home jumps to the first tab', doc.activeElement === tabs[0] && tabs[0].getAttribute('aria-selected') === 'true');
+  window.close();
+}
+
 (async () => {
   await testAppScriptsLoad();
   await testAddressMatching();
@@ -539,6 +566,7 @@ async function testBuildingAlerts(){
   await testNearbyProxyErrorMessage();
   await testNearbyStripsUnitSuffixBeforeGeocoding();
   await testNearbyAbortMessage();
+  await testTabKeyboardNavigation();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

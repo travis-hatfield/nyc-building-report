@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=00365d0c">
+<link rel="stylesheet" href="/css/styles.css?v=23b0a4ef">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -29,21 +29,21 @@
 <script src="/js/app/explain.js?v=121b00a7" defer></script>
 <script src="/js/app/address.js?v=a305d942" defer></script>
 <script src="/js/app/socrata.js?v=cfbf329c" defer></script>
-<script src="/js/app/render.js?v=be5b3f10" defer></script>
-<script src="/js/app/trends.js?v=2c9905fc" defer></script>
+<script src="/js/app/render.js?v=2243381e" defer></script>
+<script src="/js/app/trends.js?v=eebb1ccb" defer></script>
 <script src="/js/app/datasets.js?v=5dca91d9" defer></script>
 <script src="/js/app/enrich.js?v=c6714f3f" defer></script>
-<script src="/js/app/scores.js?v=e102d1f6" defer></script>
-<script src="/js/app/search.js?v=f2c0eafa" defer></script>
+<script src="/js/app/scores.js?v=0b7087c4" defer></script>
+<script src="/js/app/search.js?v=dc41ac26" defer></script>
 <script src="/js/app/commute.js?v=6cfadc28" defer></script>
-<script src="/js/app/tabs.js?v=6bb57f53" defer></script>
+<script src="/js/app/tabs.js?v=f00825eb" defer></script>
 <script src="/js/app/watchlist.js?v=f5e14899" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
 <script src="/js/app/renter-tools.js?v=0545da3f" defer></script>
 <script src="/js/app/listings.js?v=b7020ec5" defer></script>
 <script src="/js/app/nearby.js?v=4dceeed0" defer></script>
 <script src="/js/app/affordable.js?v=4adbc9dc" defer></script>
-<script src="/js/app/explore.js?v=59bb5536" defer></script>
+<script src="/js/app/explore.js?v=9197c34b" defer></script>
 <script src="/js/app/accounts.js?v=865a48f1" defer></script>
 <script src="/js/app/page.js?v=cf7cb02f" defer></script>
 <script src="/js/app/geosearch.js?v=1e4e70f9" defer></script>
@@ -82,47 +82,47 @@
       </div>
     </header>
 
-    <div class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="check" role="tab" aria-selected="true">
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab-btn active" data-tab="check" id="tabbtn-check" role="tab" aria-controls="tab-check" aria-selected="true" tabindex="0">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 L8 2.5 L14 7 L14 13 L2 13 Z"/><path d="M6 13 L6 9 L10 9 L10 13"/></svg>
         Check an Address
       </button>
-      <button class="tab-btn" data-tab="listings" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="listings" id="tabbtn-listings" role="tab" aria-controls="tab-listings" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 L14 14"/></svg>
         Find Listings <span id="savedListingsCount" class="tab-count"></span>
       </button>
-      <button class="tab-btn" data-tab="nearby" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="nearby" id="tabbtn-nearby" role="tab" aria-controls="tab-nearby" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 C 5.2 2 3 4 3 6.8 C 3 10.5 8 14 8 14 C 8 14 13 10.5 13 6.8 C 13 4 10.8 2 8 2 Z"/><circle cx="8" cy="6.8" r="1.8"/></svg>
         What's Nearby
       </button>
-      <button class="tab-btn" data-tab="scout" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="scout" id="tabbtn-scout" role="tab" aria-controls="tab-scout" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/></svg>
         Scout
       </button>
-      <button class="tab-btn" data-tab="affordable" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="affordable" id="tabbtn-affordable" role="tab" aria-controls="tab-affordable" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 L8 2.5 L14 7 L14 13 L2 13 Z"/><path d="M8 6.5 L8 11 M6.5 8 L9.5 8 M6.5 10 L9.5 10"/></svg>
         Affordable Housing
       </button>
-      <button class="tab-btn" data-tab="explore" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="explore" id="tabbtn-explore" role="tab" aria-controls="tab-explore" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4 L6 8 L8 12 L10 8 Z"/></svg>
         Explore a Neighborhood
       </button>
-      <button class="tab-btn" data-tab="watchlist" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="watchlist" id="tabbtn-watchlist" role="tab" aria-controls="tab-watchlist" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 L10 6 L14 6.5 L11 9.5 L12 14 L8 12 L4 14 L5 9.5 L2 6.5 L6 6 Z"/></svg>
         Watchlist <span id="watchlistCount" class="tab-count"></span>
       </button>
-      <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="tools" id="tabbtn-tools" role="tab" aria-controls="tab-tools" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4 L6 4 M10 4 L14 4"/><circle cx="8" cy="4" r="1.6"/><path d="M2 8 L11 8"/><circle cx="12.5" cy="8" r="1.6"/><path d="M2 12 L4 12 M8 12 L14 12"/><circle cx="6" cy="12" r="1.6"/></svg>
         Renter Tools
       </button>
-      <button class="tab-btn" data-tab="planner" role="tab" aria-selected="false">
+      <button class="tab-btn" data-tab="planner" id="tabbtn-planner" role="tab" aria-controls="tab-planner" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/><path d="M2 8 H7 M7 2 V6 M10 14 V10 H14"/></svg>
         Layout Planner
       </button>
     </div>
   </div>
 
-  <div id="tab-check" class="tab-panel active">
+  <div id="tab-check" class="tab-panel active" role="tabpanel" aria-labelledby="tabbtn-check" tabindex="-1">
     <div class="card">
       <div class="row">
         <div class="field">
@@ -173,7 +173,7 @@
     <div id="results"></div>
   </div>
 
-  <div id="tab-nearby" class="tab-panel">
+  <div id="tab-nearby" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-nearby" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>What's Nearby</h2></div>
       <p class="hint">Paste a StreetEasy/OpenIgloo URL or type an address to see the neighborhood on a map with transit, coffee, groceries, and attractions within walking distance. All map data comes from OpenStreetMap — no listings sites involved.</p>
@@ -194,8 +194,8 @@
           </select>
         </div>
         <div class="field" style="grid-column:span 2;">
-          <label>Show on map</label>
-          <div class="nearby-toggles">
+          <label id="nearbyTogglesLabel">Show on map</label>
+          <div class="nearby-toggles" role="group" aria-labelledby="nearbyTogglesLabel">
             <label class="nearby-toggle"><input type="checkbox" data-cat="transit" checked> Transit</label>
             <label class="nearby-toggle"><input type="checkbox" data-cat="busstop"> Bus Stops</label>
             <label class="nearby-toggle"><input type="checkbox" data-cat="bikeshare"> Citi Bike</label>
@@ -218,7 +218,7 @@
     </div>
   </div>
 
-  <div id="tab-scout" class="tab-panel">
+  <div id="tab-scout" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-scout" tabindex="-1">
     <div class="card no-tilt">
       <div class="section-title"><h2>Daily apartment scout</h2></div>
       <p class="hint">Market-rate Manhattan listings from your daily StreetEasy scout. Run a building report to check violations, complaints and evictions before you tour.</p>
@@ -241,7 +241,7 @@
     </div>
   </div>
 
-  <div id="tab-affordable" class="tab-panel">
+  <div id="tab-affordable" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-affordable" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Affordable Housing Projects</h2></div>
       <p class="hint">Browse affordable housing projects built or preserved by HPD across NYC — filter by borough, unit size, and income tier. <strong>The projects below are the affordable housing supply; open lotteries are listed in the card above.</strong> To apply, use <a href="https://housingconnect.nyc.gov/PublicWeb/" target="_blank" rel="noopener">NYC Housing Connect ↗</a> — that's where open lotteries and their application deadlines live.</p>
@@ -300,7 +300,7 @@
     </div>
   </div>
 
-  <div id="tab-explore" class="tab-panel">
+  <div id="tab-explore" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-explore" tabindex="-1">
     <div class="card">
       <div class="row3">
         <div class="field" style="grid-column:span 2;">
@@ -327,12 +327,12 @@
     <div id="exploreResults"></div>
   </div>
 
-  <div id="tab-watchlist" class="tab-panel">
+  <div id="tab-watchlist" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-watchlist" tabindex="-1">
     <div id="watchlistContainer"></div>
     <div id="alertsContainer"></div>
   </div>
 
-  <div id="tab-listings" class="tab-panel">
+  <div id="tab-listings" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-listings" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Search NYC Listings</h2></div>
       <p class="hint">This form fills in your criteria across several listing sites and opens each in a new tab — we can't pull listings inline (those sites block automated access), but StreetEasy in particular lets us sort by "newest listed" via URL, so the most recently posted matches come first. Filter support varies by site; if a page looks unfiltered, adjust it there.</p>
@@ -452,7 +452,7 @@
     </div>
   </div>
 
-  <div id="tab-planner" class="tab-panel">
+  <div id="tab-planner" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-planner" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Apartment Layout Planner</h2></div>
       <p class="hint">Paste a floor plan screenshot (from a listing) into the chat. the AI reads the rooms and dimensions, you pick furniture, and the planner shows true-to-scale layouts you can drag around. Estimates only; verify dimensions with the listing agent. Screenshots are sent to the AI provider (Groq) for reading.</p>
@@ -461,7 +461,7 @@
           <div id="plChat" class="pl-chat" aria-live="polite"></div>
           <div id="plAttach" class="pl-attach"></div>
           <div class="pl-compose">
-            <textarea id="plInput" rows="2" placeholder="Paste a floor plan screenshot, or ask: add a king bed, move the desk..."></textarea>
+            <textarea id="plInput" rows="2" aria-label="Message the layout assistant" placeholder="Paste a floor plan screenshot, or ask: add a king bed, move the desk..."></textarea>
             <div class="pl-cbtns">
               <label class="pl-filebtn secondary" title="Attach floor plan image">📎<input type="file" id="plFile" accept="image/*" hidden></label>
               <button type="button" id="plSend">Send</button>
@@ -503,7 +503,7 @@
     </div>
   </div>
 
-  <div id="tab-tools" class="tab-panel">
+  <div id="tab-tools" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-tools" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>My Commute Anchor</h2></div>
       <p class="hint">Save one work/school address here. Every building report and your Watchlist will show an estimated transit time from that building to here, with one-click Google Maps directions. Synced to your account when signed in.</p>

@@ -26,12 +26,15 @@ function cardHead(emoji, hue, sectionTitleHtml){
 // A circular SVG progress ring — used for both the Building Grade and each
 // Livability Score category. `pct` is 0-100. `size`/`stroke` in px.
 // `centerHtml` is raw SVG (text/tspan) placed at the ring's center.
-function scoreRingSvg(pct, size, stroke, centerHtml){
+// `label`, when given, is read out by screen readers in place of the drawing;
+// without one the ring is hidden from them (its numbers are shown elsewhere).
+function scoreRingSvg(pct, size, stroke, centerHtml, label){
   const r = (size - stroke) / 2;
   const c = size / 2;
   const circumference = 2 * Math.PI * r;
   const offset = circumference * (1 - Math.max(0, Math.min(100, pct)) / 100);
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+  const a11y = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" ${a11y}>
       <circle class="gauge-track" cx="${c}" cy="${c}" r="${r}" stroke-width="${stroke}"></circle>
       <circle class="gauge-fill" cx="${c}" cy="${c}" r="${r}" stroke-width="${stroke}"
         stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"></circle>
@@ -387,7 +390,7 @@ function dobComplaintsCfDynamicHtml(filteredRows){
     const closed = isClosed(r.status);
     const plainCategory = DOB_COMPLAINT_CATEGORIES[r.complaint_category];
     const categoryLabel = `${r.complaint_category || '—'}${plainCategory ? ' — ' + plainCategory : ''}`;
-    return `<tr class="expandable" data-idx="${i}">
+    return `<tr class="expandable" data-idx="${i}" tabindex="0" aria-expanded="false">
         <td style="color:var(--cf-muted);">▸</td>
         <td class="cf-mono">${fmtDate(r.date_entered)}</td>
         <td><span class="cf-term" tabindex="0" data-explain="${esc(explainDobComplaint(r.complaint_category, plainCategory))}">${esc(categoryLabel)}</span></td>
