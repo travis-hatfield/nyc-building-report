@@ -26,14 +26,16 @@ function trendYearCounts(rows, dateOf, truncated){
   return {counts, firstFull: min === Infinity ? null : (truncated ? min + 1 : min)};
 }
 
-// Year range for the chart: the last 8 years at most, starting no earlier than
-// the latest "first complete year" among truncated series, so no bar is a
-// misleading partial count.
+// Year range for the chart: the last 8 years, trimmed at the front while no
+// series has a complete count for that year. Each series still only draws bars
+// from its own first complete year (see renderTrends), so one truncated feed
+// such as 311 doesn't hide the other feeds' older years.
 function trendYearRange(series, nowYear){
+  const has = y => series.some(s => s.firstFull && y >= s.firstFull && (s.counts[y] || 0) > 0);
   let start = nowYear - 7;
-  series.forEach(s => { if(s.truncated && s.firstFull) start = Math.max(start, s.firstFull); });
+  while(start < nowYear && !has(start)) start++;
   const years = [];
-  for(let y = Math.min(start, nowYear); y <= nowYear; y++) years.push(y);
+  for(let y = start; y <= nowYear; y++) years.push(y);
   return years;
 }
 
@@ -62,10 +64,11 @@ function renderTrends(resultsByKey, nowDate){
   if(!total) return `<p class="empty">No violations, complaints or 311 requests on file to chart.</p>`;
 
   const years = trendYearRange(series, nowYear);
-  const max = Math.max(1, ...years.flatMap(y => series.map(s => s.counts[y] || 0)));
+  const max = Math.max(1, ...years.flatMap(y => series.map(s => (s.truncated && y < s.firstFull) ? 0 : (s.counts[y] || 0))));
   const bars = years.map(y => `
       <div class="tr-col">
         <div class="tr-bars">${series.map(s => {
+          if(s.truncated && y < s.firstFull) return `<span class="tr-bar tr-na" title="${s.label}, ${y}: older records not returned"></span>`;
           const n = s.counts[y] || 0;
           return `<span class="tr-bar" style="height:${(n / max * 100).toFixed(1)}%;background:${s.color}" title="${s.label}, ${y}: ${n}"><b>${n || ''}</b></span>`;
         }).join('')}</div>
@@ -99,7 +102,7 @@ function renderTrends(resultsByKey, nowDate){
 
   const partial = series.filter(s => s.truncated).map(s => s.label);
   const note = `* ${nowYear} is year to date.` + (partial.length
-    ? ` ${partial.join(' and ')} ${partial.length === 1 ? 'shows' : 'show'} only the most recent records the city returns, so older years are left off.`
+    ? ` ${partial.join(' and ')} ${partial.length === 1 ? 'shows' : 'show'} only the most recent records the city returns, so its bars start at the first full year returned.`
     : '');
 
   return `
