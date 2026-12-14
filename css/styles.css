@@ -2302,6 +2302,34 @@
 .ap-mix-title{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
 .ap-mix-bar{ height:12px; }
 .ap-mix .tr-legend{ font-size:12.5px; margin-top:6px; }
+  /* -------- On This Block map (blockmap.js) -------- */
+  .bm-wrap{ display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:24px; align-items:start; }
+  @media (max-width:760px){ .bm-wrap{ grid-template-columns:minmax(0,1fr); } }
+  .bm-map{ height:420px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); z-index:0; }
+  @media (max-width:760px){ .bm-map{ height:300px; } }
+  .bm-home{ display:grid; place-items:center; }
+  .bm-home span{ display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:#000; color:#fccc0a; font-size:15px; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+  .bm-total{ margin:0 0 12px; font-size:15px; }
+  .bm-total b{ font:800 22px/1 "Inter Tight", Inter, system-ui, sans-serif; }
+  .bm-cats{ display:grid; gap:4px; }
+  .bm-cat{
+    all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:12px minmax(0,9em) minmax(0,1fr) auto;
+    align-items:center; gap:8px; font-size:13px; padding:4px 6px; border-radius:6px;
+  }
+  .bm-cat:hover{ background:var(--panel2); }
+  .bm-cat:focus-visible{ outline:2px solid var(--text); }
+  .bm-cat i{ width:12px; height:12px; border-radius:50%; }
+  .bm-cat-bar{ height:10px; background:var(--panel2); border-radius:999px; overflow:hidden; }
+  .bm-cat-bar span{ display:block; height:100%; border-radius:999px; }
+  .bm-cat b{ font-variant-numeric:tabular-nums; }
+  .bm-cat.off{ opacity:.35; }
+  .bm-cat.off .bm-cat-l{ text-decoration:line-through; }
+  .bm-h{ font:800 15px/1.2 "Inter Tight", Inter, system-ui, sans-serif; margin:16px 0 6px; }
+  .bm-hot{ list-style:none; margin:0; padding:0; display:grid; gap:4px; font-size:13px; }
+  .bm-hot li{ display:grid; grid-template-columns:10px minmax(0,1fr) auto; gap:8px; align-items:center; }
+  .bm-hot i{ width:10px; height:10px; border-radius:50%; }
+  .bm-hot span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bm-pop{ margin:6px 0 0; padding-left:16px; }
 
 /* Scout: median rent by neighborhood + deal badges */
 .scout-chart{ border-top:4px solid var(--text); padding-top:10px; margin:4px 0 22px; }
