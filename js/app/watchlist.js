@@ -280,14 +280,14 @@ function renderWatchlistPanel(){
     if(prev == null) return '';
     const asOf = item.prevSnapshot.asOf ? fmtDate(item.prevSnapshot.asOf) : '';
     if(field === 'bedbugs'){
-      if(curr && !prev) return ` <span class="cmp-delta bad" data-id="${esc(item.id)}" title="New bedbug filing since ${esc(asOf)} — click to dismiss">🆕 new</span>`;
+      if(curr && !prev) return ` <span class="cmp-delta bad" role="button" tabindex="0" data-id="${esc(item.id)}" title="New bedbug filing since ${esc(asOf)} — click to dismiss" aria-label="New bedbug filing since ${esc(asOf)}. Dismiss">🆕 new</span>`;
       return '';
     }
     const diff = curr - prev;
     if(diff === 0) return '';
     const tone = wasHigher(diff) ? 'bad' : 'good';
     const sign = diff > 0 ? '+' : '';
-    return ` <span class="cmp-delta ${tone}" data-id="${esc(item.id)}" title="Changed by ${sign}${diff} since ${esc(asOf)} — click to dismiss">${sign}${diff}</span>`;
+    return ` <span class="cmp-delta ${tone}" role="button" tabindex="0" data-id="${esc(item.id)}" title="Changed by ${sign}${diff} since ${esc(asOf)} — click to dismiss" aria-label="Changed by ${sign}${diff} since ${esc(asOf)}. Dismiss">${sign}${diff}</span>`;
   };
 
   const anchor = loadCommuteAnchor();
@@ -306,8 +306,8 @@ function renderWatchlistPanel(){
         <td class="cmp-listing">${renderCmpListingCell(item)}</td>
         <td class="muted">${fmtDate(item.savedAt)}</td>
         <td class="cmp-actions">
-          <button type="button" class="secondary recheck-btn" data-id="${esc(item.id)}" title="Recheck this address">🔄</button>
-          <button type="button" class="secondary remove-btn" data-id="${esc(item.id)}" title="Remove">🗑️</button>
+          <button type="button" class="secondary recheck-btn" data-id="${esc(item.id)}" title="Recheck this address" aria-label="Recheck ${esc(item.houseNumber)} ${esc(item.street)}">🔄</button>
+          <button type="button" class="secondary remove-btn" data-id="${esc(item.id)}" title="Remove" aria-label="Remove ${esc(item.houseNumber)} ${esc(item.street)} from Watchlist">🗑️</button>
         </td>
       </tr>`).join('');
 
@@ -403,7 +403,7 @@ function renderCmpListingCell(item){
     return `<button type="button" class="secondary add-listing-btn" data-id="${esc(item.id)}" style="font-size:0.78rem; padding:5px 10px;">+ Add link</button>`;
   }
   const s = item.scraped;
-  const removeBtn = `<button type="button" class="secondary remove-listing-btn" data-id="${esc(item.id)}" title="Remove listing link" style="padding:3px 7px; font-size:0.72rem;">✕</button>`;
+  const removeBtn = `<button type="button" class="secondary remove-listing-btn" data-id="${esc(item.id)}" title="Remove listing link" aria-label="Remove listing link" style="padding:3px 7px; font-size:0.72rem;">✕</button>`;
   if(!s){ // saved from the Scout tab: StreetEasy blocks scraping, so just link to it
     return `<a href="${esc(item.listingUrl)}" target="_blank" rel="noopener">View listing ↗</a> ${removeBtn}`;
   }
@@ -428,6 +428,13 @@ function renderCmpListingCell(item){
       </div>
       ${removeBtn}`;
 }
+// Delta badges are spans styled as chips; Enter or Space dismisses them like a click.
+watchlistContainer.addEventListener('keydown', e => {
+  if((e.key === 'Enter' || e.key === ' ') && e.target.matches('.cmp-delta[role="button"]')){
+    e.preventDefault();
+    e.target.click();
+  }
+});
 watchlistContainer.addEventListener('click', e => {
   const delta = e.target.closest('.cmp-delta');
   if(delta){ clearWatchlistDelta(delta.dataset.id); return; }

@@ -608,16 +608,18 @@ async function shareReport(url){
 // malformed link falls back to a normal empty landing page.
 (function autoRunFromUrl(){
   const p = new URLSearchParams(location.search);
-  // ?tab=nearby|listings|affordable|explore|watchlist|tools switches to
-  // that tab on load — extends the existing shareable-report deep link
-  // so a URL can land you on any part of the app, not just the Check flow.
+  // ?tab=<name> (any tab, e.g. scout, affordable, planner) switches to that tab
+  // on load, so a URL can land you on any part of the app, not just Check.
+  // It clicks the tab button rather than calling switchTab(), so tabs that load
+  // their data on first click (Scout, Affordable) start too. Waits for
+  // DOMContentLoaded: those click handlers live in deferred scripts that run
+  // after this file.
   const tab = p.get('tab');
-  const validTabs = ['check','listings','nearby','affordable','explore','watchlist','tools'];
-  // Deferred: switchTab triggers renderWatchlistPanel(), which references
-  // `watchlistContainer` — that `let` declaration comes further down in
-  // this IIFE, so calling switchTab synchronously here hits its TDZ.
-  // setTimeout(0) parks the call until after the IIFE finishes.
-  if(tab && validTabs.includes(tab)) setTimeout(() => switchTab(tab), 0);
+  const tabBtn = tab && /^[a-z]+$/.test(tab) && document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+  if(tabBtn){
+    const open = () => setTimeout(() => tabBtn.click(), 0);
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open, {once:true}); else open();
+  }
   // ?nearby=<address> — populates and runs What's Nearby search on load.
   const nearby = p.get('nearby');
   if(nearby){
