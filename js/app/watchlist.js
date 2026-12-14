@@ -411,13 +411,14 @@ async function fillWatchlistCommutes(){
 
 // ---------- Compare at a glance: one small bar chart per measure ----------
 // Each saved building keeps one subway-line color across every chart, so you can
-// follow a building by color. Shorter bars are better on every chart.
+// follow a building by color. Shorter bars are better, except the building score.
 const COMPARE_COLORS = ['#0039a6', '#ee352e', '#00933c', '#ff6319', '#b933ad', '#fccc0a', '#00add0', '#996633'];
 function renderCompareGrid(list, commuteById){
   if(list.length < 2) return '';
   const anchor = loadCommuteAnchor();
   const short = i => `${i.houseNumber} ${i.street}`.replace(/\b(Street|Avenue|Place|Road|Boulevard)\b/gi, m => ({street:'St',avenue:'Ave',place:'Pl',road:'Rd',boulevard:'Blvd'})[m.toLowerCase()]);
   const measures = [
+    {label:'Building score (higher is better)', value: i => i.score, fmt: n => `${n}/100`, higher: true, missing:'Run the full report and save again to grade'},
     {label:'Open violations', value: i => i.openViolations, fmt: n => n},
     {label:'HPD complaints, last 12 months', value: i => i.complaints, fmt: n => n, missing:'Run the report and save again to count'},
     {label:'Monthly rent', value: i => i.rent > 0 ? i.rent : null, fmt: n => '$' + Math.round(n).toLocaleString('en-US'), missing:'Type a rent in the table'},
@@ -429,7 +430,7 @@ function renderCompareGrid(list, commuteById){
     const vals = list.map(m.value);
     const known = vals.filter(v => v != null && !isNaN(v));
     const max = Math.max(1, ...known);
-    const best = known.length > 1 ? Math.min(...known) : null;
+    const best = known.length > 1 ? (m.higher ? Math.max(...known) : Math.min(...known)) : null;
     const rows = list.map((item, idx) => {
       const v = vals[idx];
       const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
@@ -438,7 +439,7 @@ function renderCompareGrid(list, commuteById){
           <span class="wc-dot" style="background:${color};color:${color === '#fccc0a' ? '#000' : '#fff'}">${idx + 1}</span>
           <span class="wc-name" title="${esc(item.houseNumber + ' ' + item.street)}">${esc(short(item))}</span>
           <span class="wc-track">${has && v > 0 ? `<span class="wc-bar" style="width:${Math.max(2, v / max * 100).toFixed(1)}%;background:${color}"></span>` : ''}</span>
-          <span class="wc-val">${has ? esc(String(m.fmt(v))) + (v === best ? ' <span class="wc-best" title="Lowest of your saved buildings">★</span>' : '') : '<span class="muted">–</span>'}</span>
+          <span class="wc-val">${has ? esc(String(m.fmt(v))) + (v === best ? ` <span class="wc-best" title="${m.higher ? 'Highest' : 'Lowest'} of your saved buildings">★</span>` : '') : '<span class="muted">–</span>'}</span>
         </div>`;
     }).join('');
     const note = known.length < list.length && m.missing ? `<p class="wc-note">${esc(m.missing)}</p>` : '';
