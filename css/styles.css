@@ -2374,3 +2374,10 @@
   .wc-row .wc-dot{ width:18px; height:18px; display:grid; place-items:center; font:800 10px/1 "Inter Tight", Inter, system-ui, sans-serif; }
   .wc-row{ grid-template-columns:18px minmax(0, 8.5em) minmax(0,1fr) auto; }
   .cmp-num{ display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font:800 11px/1 "Inter Tight", Inter, system-ui, sans-serif; margin-right:6px; vertical-align:1px; }
+
+/* Skip link: off screen until a keyboard user tabs to it. */
+.skip-link{
+  position:absolute; left:12px; top:-60px; z-index:1000; padding:10px 16px; border-radius:999px;
+  background:var(--text); color:var(--bg); font-weight:700; text-decoration:none;
+}
+.skip-link:focus, .skip-link:focus-visible{ top:12px; }
