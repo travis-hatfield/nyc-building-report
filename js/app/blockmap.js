@@ -30,6 +30,23 @@ async function fetchBlock311(coords){
   return rows;
 }
 
+// Open HPD violations around the building, one row per building.
+async function fetchBlockViolations(coords){
+  const latD = BLOCK_MAP_RADIUS_MI / 69;
+  const lonD = BLOCK_MAP_RADIUS_MI / (69 * Math.cos(coords.lat * Math.PI / 180));
+  const {rows} = await socrataGet('wvxf-dwi5', new URLSearchParams({
+    '$select': 'latitude,longitude,housenumber,streetname,count(*) as n',
+    '$where': `latitude between ${coords.lat - latD} and ${coords.lat + latD} ` +
+              `AND longitude between ${coords.lon - lonD} and ${coords.lon + lonD} ` +
+              `AND violationstatus='Open'`,
+    '$group': 'latitude,longitude,housenumber,streetname',
+    '$limit': '500'
+  }));
+  return rows.map(r => ({lat: Number(r.latitude), lon: Number(r.longitude),
+    address: `${r.housenumber || ''} ${r.streetname || ''}`.trim(), n: Number(r.n) || 0}))
+    .filter(b => b.lat && b.lon && b.n);
+}
+
 // Rows -> one spot per address: {lat, lon, address, total, byCat, top}.
 function groupBlockCalls(rows){
   const spots = new Map();
@@ -61,14 +78,16 @@ async function renderBlockMap(coords){
   body.innerHTML = blockMapShell();
   const side = document.getElementById('blockMapSide');
   let rows;
-  try{ rows = await fetchBlock311(coords); }
-  catch(e){ side.innerHTML = errBlock(e.message || '311 lookup failed'); return; }
+  const [callsRes, violRes] = await Promise.allSettled([fetchBlock311(coords), fetchBlockViolations(coords)]);
+  if(callsRes.status === 'rejected'){ side.innerHTML = errBlock(callsRes.reason?.message || '311 lookup failed'); return; }
+  rows = callsRes.value;
+  const buildings = violRes.status === 'fulfilled' ? violRes.value : [];
   if(!side.isConnected) return; // a newer report replaced this one
   const spots = groupBlockCalls(rows);
   const counts = {};
   spots.forEach(s => Object.entries(s.byCat).forEach(([k, n]) => { counts[k] = (counts[k] || 0) + n; }));
   const hidden = new Set();
-  side.innerHTML = renderBlockSide(spots, counts, rows.length);
+  side.innerHTML = renderBlockSide(spots, counts, rows.length, buildings);
   side.addEventListener('click', e => {
     const btn = e.target.closest('.bm-cat');
     if(!btn) return;
@@ -114,13 +133,31 @@ async function renderBlockMap(coords){
         fillColor: color, fillOpacity: 0.85
       }).bindPopup(`<b>${esc(s.address)}</b><br>${n} call${n === 1 ? '' : 's'} in 12 months<ul class="bm-pop">${types}</ul>`).addTo(layer);
     });
+    if(!hidden.has('hpd')){
+      const maxN = Math.max(1, ...buildings.map(b => b.n));
+      buildings.forEach(b => {
+        const size = Math.round(16 + 12 * Math.sqrt(b.n / maxN));
+        L.marker([b.lat, b.lon], {
+          title: `${b.address}: ${b.n} open HPD violations`,
+          icon: L.divIcon({className: 'bm-viol', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+            html: `<span style="width:${size}px;height:${size}px">${b.n}</span>`})
+        }).bindPopup(`<b>${esc(b.address)}</b><br>${b.n} open HPD violation${b.n === 1 ? '' : 's'}`).addTo(layer);
+      });
+    }
     layer.addTo(blockMapInstance);
   }
   drawDots();
 }
 
-function renderBlockSide(spots, counts, total){
-  if(!total) return `<p class="empty">No 311 calls within ${BLOCK_MAP_RADIUS_MI} mi in the last 12 months.</p>`;
+function renderBlockSide(spots, counts, total, buildings){
+  buildings = buildings || [];
+  const violTotal = buildings.reduce((t, b) => t + b.n, 0);
+  const hpd = buildings.length ? `
+    <h3 class="bm-h">Open HPD violations</h3>
+    <button type="button" class="bm-cat bm-cat-hpd" data-cat="hpd" aria-pressed="true" title="Show or hide buildings with open violations">
+      <i class="bm-sq"></i><span class="bm-cat-l">${buildings.length} building${buildings.length === 1 ? '' : 's'}</span><span></span><b>${violTotal.toLocaleString('en-US')}</b>
+    </button>` : '';
+  if(!total) return `<p class="empty">No 311 calls within ${BLOCK_MAP_RADIUS_MI} mi in the last 12 months.</p>${hpd}`;
   const max = Math.max(1, ...Object.values(counts));
   const legend = BLOCK_CATS.filter(c => counts[c.key]).map(c => `
       <button type="button" class="bm-cat" data-cat="${c.key}" aria-pressed="true" title="Show or hide ${esc(c.label)}">
@@ -136,7 +173,8 @@ function renderBlockSide(spots, counts, total){
   return `
     <p class="bm-total"><b>${total.toLocaleString('en-US')}</b> 311 calls within ${BLOCK_MAP_RADIUS_MI} mi, last 12 months.${capped}</p>
     <div class="bm-cats">${legend}</div>
-    <h3 class="bm-h">Hotspots</h3>
+    ${hpd}
+    <h3 class="bm-h">311 hotspots</h3>
     <ol class="bm-hot">${hot}</ol>
-    <p class="hint" style="margin:8px 0 0;">Tap a category to hide it. Bigger dots got more calls. Source: <a href="https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9" target="_blank" rel="noopener">NYC 311 ↗</a></p>`;
+    <p class="hint" style="margin:8px 0 0;">Tap a category to hide it. Bigger dots got more calls; black squares show each building's open HPD violations. Sources: <a href="https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9" target="_blank" rel="noopener">NYC 311 ↗</a>, <a href="https://data.cityofnewyork.us/Housing-Development/Housing-Maintenance-Code-Violations/wvxf-dwi5" target="_blank" rel="noopener">HPD violations ↗</a></p>`;
 }

@@ -54,12 +54,25 @@ function socrataGet(datasetId, params){
 
 const copyResult = r => ({rows: Array.isArray(r.rows) ? r.rows.map(row => ({...row})) : r.rows, url: r.url});
 
+// Open Data answers 429 (rate limited) or a 5xx now and then under load. One retry
+// after a short pause usually gets through; it stays inside the same overall timeout.
+const SOCRATA_RETRY_MS = 1200;
+const socrataRetryable = status => status === 429 || status === 502 || status === 503 || status === 504;
+
 async function socrataFetch(url){
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SOCRATA_TIMEOUT_MS);
   try{
-    const res = await fetch(url, {headers: socrataHeaders(), signal: controller.signal});
-    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    let res = await fetch(url, {headers: socrataHeaders(), signal: controller.signal});
+    if(socrataRetryable(res.status)){
+      await new Promise(r => setTimeout(r, SOCRATA_RETRY_MS));
+      res = await fetch(url, {headers: socrataHeaders(), signal: controller.signal});
+    }
+    if(!res.ok){
+      throw new Error(res.status === 429
+        ? 'NYC Open Data is rate-limiting requests right now. Try again in a minute.'
+        : `HTTP ${res.status}`);
+    }
     return {rows: await res.json(), url};
   }catch(e){
     if(e.name === 'AbortError') throw new Error('This took too long to load and was skipped.');
