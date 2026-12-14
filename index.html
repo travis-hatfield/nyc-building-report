@@ -34,11 +34,11 @@
 <script src="/js/app/datasets.js?v=5dca91d9" defer></script>
 <script src="/js/app/enrich.js?v=c6714f3f" defer></script>
 <script src="/js/app/scores.js?v=0b7087c4" defer></script>
-<script src="/js/app/search.js?v=69016b95" defer></script>
+<script src="/js/app/search.js?v=c75a7463" defer></script>
 <script src="/js/app/recent.js?v=542063b7" defer></script>
 <script src="/js/app/commute.js?v=6cfadc28" defer></script>
 <script src="/js/app/tabs.js?v=f00825eb" defer></script>
-<script src="/js/app/watchlist.js?v=625fad14" defer></script>
+<script src="/js/app/watchlist.js?v=ed64b54f" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
 <script src="/js/app/renter-tools.js?v=bca965a5" defer></script>
 <script src="/js/app/listings.js?v=b7020ec5" defer></script>
@@ -52,7 +52,7 @@
 <script src="/js/affordable-live.js?v=6fe734a7" defer></script>
 <script src="/js/scout.js?v=d689c4e4" defer></script>
 <script src="/js/planner-engine.js?v=48213a78" defer></script>
-<script src="/js/planner.js?v=f7ff7a0c" defer></script>
+<script src="/js/planner.js?v=64dcd4b5" defer></script>
 
 <!-- Warm the connection to the data APIs a search actually hits, so the
      TLS/DNS handshake is already done by the time the user submits the
@@ -466,7 +466,7 @@
           <div class="pl-compose">
             <textarea id="plInput" rows="2" aria-label="Message the layout assistant" placeholder="Paste a floor plan screenshot, or ask: add a king bed, move the desk..."></textarea>
             <div class="pl-cbtns">
-              <label class="pl-filebtn secondary" title="Attach floor plan image">📎<input type="file" id="plFile" accept="image/*" hidden></label>
+              <label class="pl-filebtn secondary" title="Attach floor plan image" role="button" tabindex="0" aria-label="Attach floor plan image">📎<input type="file" id="plFile" accept="image/*" hidden></label>
               <button type="button" id="plSend">Send</button>
             </div>
           </div>
@@ -496,7 +496,7 @@
             <button type="button" class="secondary" id="plClearItems">Clear furniture</button>
             <button type="button" class="secondary" id="plPng">Save PNG</button>
             <button type="button" class="secondary" id="plExport" title="Save this layout as a file">Save layout</button>
-            <label class="pl-filebtn secondary" title="Load a saved layout" style="cursor:pointer">Load layout<input type="file" id="plImport" accept="application/json,.json" hidden></label>
+            <label class="pl-filebtn secondary" title="Load a saved layout" style="cursor:pointer" role="button" tabindex="0">Load layout<input type="file" id="plImport" accept="application/json,.json" hidden></label>
           </div>
           <svg id="plSvg" class="pl-svg" viewBox="0 0 480 300" role="img" aria-label="Floor plan with furniture" preserveAspectRatio="xMidYMid meet"></svg>
           <div id="plStatus" class="hint"></div>

@@ -300,6 +300,12 @@
     try{ pending = await downscale(file); showPending(); }catch(e){ say('assistant', e.message); }
   }
   $('plFile').addEventListener('change', e => { attach(e.target.files[0]); e.target.value = ''; });
+  // The file pickers are hidden inputs inside labels; let Enter or Space open them.
+  document.querySelectorAll('.pl-filebtn[role="button"]').forEach(l => l.addEventListener('keydown', e => {
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    l.querySelector('input[type=file]')?.click();
+  }));
   $('plInput').addEventListener('paste', e => {
     const f = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type));
     if(f){ e.preventDefault(); attach(f); }

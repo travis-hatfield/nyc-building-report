@@ -48,9 +48,9 @@ function htmlWith(files){
   return html.replace('</body>', () => `${extra}</body>`);
 }
 
-function newApp(fetchImpl, {scripts = [], beforeParse} = {}){
+function newApp(fetchImpl, {scripts = [], beforeParse, url = 'http://localhost/index.html'} = {}){
   const dom = new JSDOM(scripts.length ? htmlWith(scripts) : html, {
-    url: 'http://localhost/index.html',
+    url,
     runScripts: 'dangerously',
     resources: undefined,
     pretendToBeVisual: true,
@@ -767,15 +767,32 @@ async function testWatchlistRecheckAndRemove(){
   check('fresh counts and check time are saved', list[0].openViolations === 2 && list[0].checkedAt !== old && list[0].prevSnapshot.openViolations === 0);
   check('an unchanged building keeps no snapshot', !list[1].prevSnapshot);
 
-  deltas[0].click();
+  deltas[0].dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   await wait(20);
-  check('clicking the badge dismisses it', !doc.querySelector('.cmp-delta'));
+  check('Enter on the badge dismisses it', !doc.querySelector('.cmp-delta'));
 
   doc.querySelector('.remove-btn[data-id="MANHATTAN|250|WEST 96 STREET"]').click();
   await wait(20);
   check('remove drops the row', doc.querySelectorAll('#watchlistContainer tbody tr').length === 1);
   check('and the saved entry', JSON.parse(window.localStorage.getItem('nycAptWatchlist')).length === 1);
   check('and updates the tab count', doc.getElementById('watchlistCount').textContent === '(1)');
+  window.close();
+}
+
+async function testDeepLinkToLazyTab(){
+  console.log('\n?tab= deep link opens tabs that load on first click');
+  let scoutCalls = 0;
+  const window = newApp(() => async (url) => {
+    if(String(url).startsWith('/api/scout')){ scoutCalls++; return json([]); }
+    return json([]);
+  }, {
+    url: 'http://localhost/index.html?tab=scout',
+    scripts: ['js/scout.js'],
+    beforeParse(w){ w.IntersectionObserver = class { observe(){} unobserve(){} disconnect(){} }; }
+  });
+  await until(() => scoutCalls > 0, 1000);
+  check('?tab=scout selects the Scout tab', window.document.getElementById('tab-scout').classList.contains('active'));
+  check('and loads its listings', scoutCalls === 1);
   window.close();
 }
 
@@ -800,6 +817,7 @@ async function testWatchlistRecheckAndRemove(){
   await testScoutFlow();
   await testExploreFlow();
   await testWatchlistRecheckAndRemove();
+  await testDeepLinkToLazyTab();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
