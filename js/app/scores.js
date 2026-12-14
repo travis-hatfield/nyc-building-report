@@ -212,12 +212,12 @@ function renderLivabilityScore(result){
   const overallGauge = scoreRingSvg(overall, 108, 10, `
       <text x="54" y="49" text-anchor="middle" class="gauge-letter" font-size="30" fill="var(--text)">${grade}</text>
       <text x="54" y="70" text-anchor="middle" class="gauge-num" font-size="13">${overall}/100</text>
-    `);
+    `, `Livability score ${overall} out of 100, grade ${grade}`);
   const catsHtml = Object.entries(categories).map(([key, c]) => {
     const catGrade = scoreToGrade(c.score);
     const gauge = scoreRingSvg(c.score, 68, 7, `
         <text x="34" y="39" text-anchor="middle" class="gauge-num" font-size="17">${c.score}</text>
-      `);
+      `, `${c.label}: ${c.score} out of 100`);
     return `
       <div class="livability-cat score-gauge grade-${catGrade}" role="button" tabindex="0" aria-expanded="false">
         ${gauge}

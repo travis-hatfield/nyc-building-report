@@ -1983,7 +1983,7 @@
       --bg:#0f0f0f; --panel:#171717; --panel2:#1f1f1f; --panel-hi:#262626;
       --border:#2f2f2f; --text:#f3f3f3; --muted:#a9a9a9; --rule:#f3f3f3;
       --accent:#5a8dff; --accent2:#5a8dff; --accent3:#5a8dff; --link:#7fa6ff;
-      --line-blue:#3f74e0; --line-grey:#a7a9ac;
+      --line-blue:#3a6cd8; --line-grey:#a7a9ac;
       --good:#2fbf6a; --warn:#ffb020; --bad:#ff5b50;
       --grad-accent:#f3f3f3;
       --shadow-elev-1:none; --shadow-elev-2:none; --shadow-elev-hover:none; --shadow-btn-primary:none;
@@ -1994,7 +1994,7 @@
     --bg:#0f0f0f; --panel:#171717; --panel2:#1f1f1f; --panel-hi:#262626;
     --border:#2f2f2f; --text:#f3f3f3; --muted:#a9a9a9; --rule:#f3f3f3;
     --accent:#5a8dff; --accent2:#5a8dff; --accent3:#5a8dff; --link:#7fa6ff;
-    --line-blue:#3f74e0; --line-grey:#a7a9ac;
+    --line-blue:#3a6cd8; --line-grey:#a7a9ac;
     --good:#2fbf6a; --warn:#ffb020; --bad:#ff5b50;
     --grad-accent:#f3f3f3;
     --shadow-elev-1:none; --shadow-elev-2:none; --shadow-elev-hover:none; --shadow-btn-primary:none;
@@ -2204,3 +2204,20 @@
       padding:32px 16px 36px !important;
     }
   }
+
+  /* -------- Accessibility (Dec 2026) --------
+     One visible keyboard focus ring for everything focusable, not just buttons,
+     and contrast fixes where white text sat on a subway color under 4.5:1. */
+  a:focus-visible, [tabindex]:focus-visible, summary:focus-visible,
+  input[type=checkbox]:focus-visible, input[type=radio]:focus-visible,
+  .tab-btn:focus-visible{
+    outline:3px solid var(--line-blue); outline-offset:2px; box-shadow:none;
+  }
+  .tab-panel:focus-visible{ outline:none; }
+  /* Grade bullet: white on line green/red was ~4:1, white on orange ~3:1. */
+  .grade-disc-center{ background:#00843a; }
+  .grade-disc.grade-D .grade-disc-center, .grade-disc.grade-F .grade-disc-center{ background:#c4321f; }
+  .grade-disc.grade-C .grade-disc-center,
+  .grade-disc.grade-C .grade-disc-center .letter-huge,
+  .grade-disc.grade-C .grade-disc-center .score-line,
+  .grade-disc.grade-C .grade-disc-center .score-line small{ color:#111 !important; }
