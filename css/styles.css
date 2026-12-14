@@ -2349,3 +2349,10 @@
 .scout-deal.good{ background:color-mix(in srgb, var(--line-green) 14%, transparent); color:var(--good); }
 .scout-deal.high{ background:color-mix(in srgb, var(--line-orange) 16%, transparent); color:var(--warn); }
 .scout-deal.even{ background:var(--panel2); color:var(--muted); }
+
+/* Skip link: off screen until a keyboard user tabs to it. */
+.skip-link{
+  position:absolute; left:12px; top:-60px; z-index:1000; padding:10px 16px; border-radius:999px;
+  background:var(--text); color:var(--bg); font-weight:700; text-decoration:none;
+}
+.skip-link:focus, .skip-link:focus-visible{ top:12px; }

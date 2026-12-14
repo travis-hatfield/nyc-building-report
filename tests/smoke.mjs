@@ -607,6 +607,9 @@ async function testTabKeyboardNavigation(){
   check('ArrowLeft wraps from the first tab to the last', doc.activeElement === tabs[tabs.length - 1]);
   key('Home');
   check('Home jumps to the first tab', doc.activeElement === tabs[0] && tabs[0].getAttribute('aria-selected') === 'true');
+  key('End');
+  doc.getElementById('skipLink').click();
+  check('Skip to content focuses the open tab panel', doc.activeElement === doc.getElementById(tabs[tabs.length - 1].getAttribute('aria-controls')));
   window.close();
 }
 

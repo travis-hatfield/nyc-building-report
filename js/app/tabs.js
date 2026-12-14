@@ -57,3 +57,10 @@ document.addEventListener('click', e => {
   e.preventDefault();
   switchTab(link.dataset.tabLink);
 });
+
+// "Skip to content": jumps past the header and tab bar to whichever tab is open.
+document.getElementById('skipLink')?.addEventListener('click', e => {
+  e.preventDefault();
+  const panel = document.querySelector('.tab-panel.active');
+  if(panel){ panel.focus(); panel.scrollIntoView?.({block:'start'}); }
+});
