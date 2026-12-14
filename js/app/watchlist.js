@@ -32,6 +32,7 @@ function addToWatchlist(search){
     id, houseNumber: search.houseNumber, street: search.street, borough: search.borough,
     grade: search.gradeInfo.grade, score: search.gradeInfo.score,
     openViolations: rowsOf('violations').filter(r => r.violationstatus === 'Open').length,
+    complaints: complaintsLastYear(rowsOf('hpdComplaints')),
     evictions: rowsOf('evictions').length,
     bedbugs: !!(latestBedbug && Number(latestBedbug.infested_dwelling_unit_count) > 0),
     rent: existing ? existing.rent : null, // preserve any rent the user already typed in, across a recheck
@@ -44,6 +45,13 @@ function addToWatchlist(search){
   const existingIdx = list.findIndex(x => x.id === id);
   if(existingIdx === -1) list.unshift(record); else list[existingIdx] = record;
   persistWatchlist(list);
+}
+// HPD complaints received in the last 12 months, counted once per complaint id.
+function complaintsLastYear(rows){
+  const since = Date.now() - 365 * 86400000;
+  const ids = new Set();
+  rows.forEach(r => { const t = new Date(r.received_date).getTime(); if(t >= since) ids.add(r.complaint_id || r.problem_id || ids.size); });
+  return ids.size;
 }
 // ---------- Hooks for the Scout tab (js/scout.js) ----------
 // Card summaries use exact street spellings: the wildcard search takes 12s or more on
@@ -307,6 +315,7 @@ function renderWatchlistPanel(){
       ${cardHead('⭐', 4, `<div class="section-title"><h2>My Watchlist</h2><span class="badge">${list.length} saved</span></div>`)}
       <p class="hint">Compare candidates side by side. Add a monthly rent per address to compare cost too — it's just for your own reference, not pulled from any listing.</p>
       <p class="hint">Paste a listing URL in the "Listing" column to pull its photo/price/beds automatically where the site allows it — Monthly Rent auto-fills from the extracted price too (only if you haven't already typed one in). This is genuinely best-effort: verified directly against each site — OpenIgloo tends to return real data, but StreetEasy, Zillow, Apartments.com, and RentHop actively block automated requests (some return a "not found" page, others a blank shell with nothing to extract), so "couldn't extract" on those is the expected, common outcome, not a bug. Never guaranteed accurate — always confirm on the actual listing page.</p>
+      <div id="wlCompare">${renderCompareGrid(list, {})}</div>
       <div class="cmp-table-wrap">
         <table class="cmp-table">
           <thead><tr><th>Address</th><th>Grade</th><th>Open violations</th><th>Evictions</th><th>Bedbugs</th><th>Monthly rent</th><th>Commute</th><th>Listing</th><th>Saved</th><th></th></tr></thead>
@@ -326,6 +335,7 @@ async function fillWatchlistCommutes(){
   const anchor = loadCommuteAnchor();
   if(!anchor) return;
   const stations = await loadSubwayStations().catch(() => []);
+  const minutesById = {};
   for(const item of loadWatchlist()){
     if(run !== _commuteFillRun) return; // a newer render took over
     let coords = item.lat != null ? {lat: item.lat, lon: item.lon} : null;
@@ -343,8 +353,49 @@ async function fillWatchlistCommutes(){
     if(!coords){ cell.innerHTML = '<span class="muted">Unknown</span>'; continue; }
     const est = estimateCommute(coords, anchor, stations);
     cell.dataset.minutes = est.minutes;
+    minutesById[item.id] = est.minutes;
     cell.innerHTML = `<a href="${esc(commuteDirectionsUrl(coords, anchor))}" target="_blank" rel="noopener" title="Estimate to ${esc(commuteAnchorLabel(anchor))}. Opens Google Maps.">${commuteSummaryHtml(est)}</a>`;
   }
+  const slot = document.getElementById('wlCompare');
+  if(slot && run === _commuteFillRun) slot.innerHTML = renderCompareGrid(loadWatchlist(), minutesById);
+}
+
+// ---------- Compare at a glance: one small bar chart per measure ----------
+// Each saved building keeps one subway-line color across every chart, so you can
+// follow a building by color. Shorter bars are better on every chart.
+const COMPARE_COLORS = ['#0039a6', '#ee352e', '#00933c', '#ff6319', '#b933ad', '#fccc0a', '#00add0', '#996633'];
+function renderCompareGrid(list, commuteById){
+  if(list.length < 2) return '';
+  const anchor = loadCommuteAnchor();
+  const short = i => `${i.houseNumber} ${i.street}`.replace(/\b(Street|Avenue|Place|Road|Boulevard)\b/gi, m => ({street:'St',avenue:'Ave',place:'Pl',road:'Rd',boulevard:'Blvd'})[m.toLowerCase()]);
+  const measures = [
+    {label:'Open violations', value: i => i.openViolations, fmt: n => n},
+    {label:'HPD complaints, last 12 months', value: i => i.complaints, fmt: n => n, missing:'Run the report and save again to count'},
+    {label:'Monthly rent', value: i => i.rent > 0 ? i.rent : null, fmt: n => '$' + Math.round(n).toLocaleString('en-US'), missing:'Type a rent in the table'},
+    {label:'Commute', value: i => commuteById[i.id], fmt: n => `${n} min`,
+      missing: anchor ? 'Estimating…' : 'Save a commute anchor in Renter Tools'},
+    {label:'Evictions on record', value: i => i.evictions, fmt: n => n}
+  ];
+  const charts = measures.map(m => {
+    const vals = list.map(m.value);
+    const known = vals.filter(v => v != null && !isNaN(v));
+    const max = Math.max(1, ...known);
+    const best = known.length > 1 ? Math.min(...known) : null;
+    const rows = list.map((item, idx) => {
+      const v = vals[idx];
+      const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+      const has = v != null && !isNaN(v);
+      return `<div class="wc-row">
+          <span class="wc-dot" style="background:${color}"></span>
+          <span class="wc-name" title="${esc(item.houseNumber + ' ' + item.street)}">${esc(short(item))}</span>
+          <span class="wc-track">${has && v > 0 ? `<span class="wc-bar" style="width:${Math.max(2, v / max * 100).toFixed(1)}%;background:${color}"></span>` : ''}</span>
+          <span class="wc-val">${has ? esc(String(m.fmt(v))) + (v === best ? ' <span class="wc-best" title="Lowest of your saved buildings">★</span>' : '') : '<span class="muted">–</span>'}</span>
+        </div>`;
+    }).join('');
+    const note = known.length < list.length && m.missing ? `<p class="wc-note">${esc(m.missing)}</p>` : '';
+    return `<div class="wc-chart"><h3>${esc(m.label)}</h3>${rows}${note}</div>`;
+  }).join('');
+  return `<div class="wc-grid" aria-label="Compare saved buildings">${charts}</div>`;
 }
 
 function renderCmpListingCell(item){
