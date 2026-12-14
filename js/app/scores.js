@@ -9,7 +9,13 @@ function computeBuildingGrade(byKey){
   const rowsOf = key => (byKey[key] && byKey[key].rows) || [];
   let score = 100;
   const notes = [];
-  const deduct = (amount, reason) => { if(amount <= 0) return; score -= amount; notes.push(`−${amount} — ${reason}`); };
+  const reasons = []; // same deductions, structured for the grade card's reason list
+  const deduct = (amount, reason) => {
+    if(amount <= 0) return;
+    score -= amount;
+    notes.push(`−${amount} — ${reason}`);
+    reasons.push({points: amount, text: reason});
+  };
 
   const violations = rowsOf('violations').filter(r => r.violationstatus === 'Open');
   const openC = violations.filter(r => r.class === 'C').length;
@@ -35,7 +41,8 @@ function computeBuildingGrade(byKey){
 
   score = Math.max(0, Math.min(100, Math.round(score)));
   const grade = score>=90 ? 'A' : score>=75 ? 'B' : score>=60 ? 'C' : score>=40 ? 'D' : 'F';
-  return {score, grade, notes};
+  reasons.sort((a, b) => b.points - a.points);
+  return {score, grade, notes, reasons};
 }
 
 // Purely flavor text, no bearing on the actual score — a little personality on
@@ -58,6 +65,16 @@ function renderGradeBadge(gradeInfo){
       <span class="grade-tagline">${esc(GRADE_TAGLINES[grade] || '')}</span>
       <div class="grade-explain">${summary}</div>
     </details>`;
+}
+
+// Top deductions as a short list for the grade card, biggest first.
+function renderGradeReasons(gradeInfo, max = 4){
+  const reasons = (gradeInfo.reasons || []).slice(0, max);
+  if(!reasons.length) return '<p class="grade-reasons-clean">Nothing in the public record pulled this score down.</p>';
+  const fmt = n => Number.isInteger(n) ? n : n.toFixed(1);
+  const more = (gradeInfo.reasons.length > max) ? `<li class="grade-reason-more">+${gradeInfo.reasons.length - max} smaller deduction${gradeInfo.reasons.length - max === 1 ? '' : 's'}</li>` : '';
+  return `<ul class="grade-reasons" aria-label="What lowered the score">${reasons.map(r =>
+    `<li><span class="grade-reason-pts">−${fmt(r.points)}</span><span>${esc(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</span></li>`).join('')}${more}</ul>`;
 }
 
 // ---------- Livability Score: composite 0-100 across 6 weighted categories ----------
