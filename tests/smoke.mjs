@@ -432,6 +432,36 @@ async function testWatchlistCompareGrid(){
   window.close();
 }
 
+async function testBlockMap(){
+  console.log('\nReport: On This Block map');
+  const block = [
+    {latitude:'40.7601', longitude:'-73.9840', complaint_type:'Noise - Residential', incident_address:'125 WEST 45 STREET'},
+    {latitude:'40.7601', longitude:'-73.9840', complaint_type:'Noise - Street/Sidewalk', incident_address:'125 WEST 45 STREET'},
+    {latitude:'40.7603', longitude:'-73.9845', complaint_type:'HEAT/HOT WATER', incident_address:'130 WEST 45 STREET'},
+    {latitude:'40.7598', longitude:'-73.9838', complaint_type:'Rodent', incident_address:'110 WEST 45 STREET'}
+  ];
+  const window = newApp(() => async (url) => {
+    const u = decodeURIComponent(String(url).replace(/\+/g, ' '));
+    if(u.includes('erm2-nwe9') && u.includes('latitude between')) return { ok:true, status:200, json: async () => block };
+    if(u.includes('wvxf-dwi5')) return { ok:true, status:200, json: async () => [{latitude:'40.7600', longitude:'-73.9842', violationstatus:'Open', novissueddate:'2024-01-01'}] };
+    return { ok:true, status:200, json: async () => [] };
+  });
+  await wait(200);
+  const doc = window.document;
+  doc.getElementById('houseNumber').value = '123';
+  doc.getElementById('streetName').value = 'West 45 Street';
+  doc.getElementById('borough').value = 'MANHATTAN';
+  doc.getElementById('searchBtn').click();
+  for(let i=0;i<50;i++){ await wait(100); if(doc.querySelector('#sec-blockmap .bm-total')) break; }
+  check('block map counts the nearby 311 calls', /\b4\b/.test(doc.querySelector('#sec-blockmap .bm-total')?.textContent || ''));
+  const cats = [...doc.querySelectorAll('#sec-blockmap .bm-cat')].map(b => b.dataset.cat);
+  check('calls are grouped into noise, heat and pests', ['noise','heat','pests'].every(c => cats.includes(c)));
+  check('the busiest address leads the hotspots', doc.querySelector('#sec-blockmap .bm-hot li span')?.textContent === '125 WEST 45 STREET');
+  doc.querySelector('#sec-blockmap .bm-cat[data-cat="noise"]').click();
+  check('clicking a category toggles it off', doc.querySelector('#sec-blockmap .bm-cat[data-cat="noise"]').classList.contains('off'));
+  window.close();
+}
+
 async function testMultiNeighborhoodCheckboxes(){
   console.log('\nFind Listings: multi-neighborhood checkbox dropdown');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -759,6 +789,7 @@ async function testWatchlistRecheckAndRemove(){
   await testWatchlistListingScraper();
   await testBuildingAlerts();
   await testWatchlistCommute();
+  await testBlockMap();
   await testWatchlistCompareGrid();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();

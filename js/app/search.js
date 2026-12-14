@@ -142,6 +142,12 @@ async function runSearch(){
         <div class="body">${loadingBlock('violation and complaint trends')}</div>
       </div>
 
+      <!-- On This Block: 311 calls around the building, one dot per address (blockmap.js). -->
+      <div class="card full" id="sec-blockmap">
+        ${cardHead('📍', 2, '<div class="section-title"><span class="eyebrow-label">NYC 311</span><h2>On This Block</h2></div>')}
+        <div class="body">${loadingBlock('the block map')}</div>
+      </div>
+
       <!-- Composite Livability Score: one weighted 0-100 number rolling up
            Building Health, Safety, Transit, Amenities, Noise, and Wellness —
            each category expandable to show the underlying data, same spirit
@@ -312,6 +318,7 @@ async function runSearch(){
       document.getElementById('parksLinkSlot').innerHTML =
         `<a href="https://www.google.com/maps/search/parks/@${coords.lat},${coords.lon},15z" target="_blank" rel="noopener">Find nearby parks ↗</a>`;
       renderCommuteChip(coords);
+      renderBlockMap(coords);
       Promise.allSettled([fetchNearestSubwayStations(coords), fetchCrimeSnapshot(coords), fetchCrashSnapshot(coords), fetchLivabilityAmenities(coords)])
         .then(([subwayResult, crimeResult, crashResult, amenityResult]) => {
           transitBody.innerHTML = renderTransitSafety(coords, subwayResult, crimeResult, crashResult, amenityResult);
@@ -335,6 +342,7 @@ async function runSearch(){
     // No coords found in any dataset — render the empty-state for each.
     const transitBody = document.querySelector('#sec-transit .body');
     if(transitBody) transitBody.innerHTML = renderTransitSafety(null);
+    renderBlockMap(null);
     const floodBody = document.querySelector('#sec-floodzone .body');
     if(floodBody) floodBody.innerHTML = renderFloodZone(null);
     const sunBody = document.querySelector('#sec-sun .body');
