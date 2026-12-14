@@ -15,6 +15,8 @@ function persistCommuteAnchor(anchor){
   if(anchor) localStorage.setItem(COMMUTE_KEY, JSON.stringify(anchor));
   else localStorage.removeItem(COMMUTE_KEY);
   renderCommuteCurrent();
+  // The Watchlist commute column and chart depend on the anchor.
+  if(document.getElementById('tab-watchlist')?.classList.contains('active')) renderWatchlistPanel();
   if(fbUser) pushToCloud();
 }
 function renderCommuteCurrent(){
