@@ -427,7 +427,7 @@ function renderNearbyList(){
 async function runNearbySearch(){
   const input = document.getElementById('nearbyInput');
   const raw = input.value.trim();
-  if(!raw){ alert('Paste a listing link or type an address first.'); return; }
+  if(!raw){ formError(input, 'Paste a listing link or type an address first.'); return; }
   const status = document.getElementById('nearbyStatus');
   const mapEl = document.getElementById('nearbyMap');
   const listEl = document.getElementById('nearbyList');

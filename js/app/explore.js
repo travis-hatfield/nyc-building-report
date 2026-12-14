@@ -82,8 +82,8 @@ function ntaSuggestionsHtml(ntas){
 async function runNeighborhoodSearch(){
   const term = document.getElementById('neighborhoodInput').value.trim();
   const boro = document.getElementById('neighborhoodBorough').value;
-  if(!term){ alert('Please enter a neighborhood name.'); return; }
-  if(!boro){ alert('Please select a borough.'); return; }
+  if(!term){ formError(document.getElementById('neighborhoodInput'), 'Enter a neighborhood name.'); return; }
+  if(!boro){ formError(document.getElementById('neighborhoodBorough'), 'Pick a borough.'); return; }
 
   exploreBtn.disabled = true;
   exploreBtn.textContent = 'Searching…';

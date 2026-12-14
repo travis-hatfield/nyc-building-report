@@ -2411,3 +2411,7 @@
     font:800 11px/1 "Inter Tight", Inter, system-ui, sans-serif; box-shadow:0 1px 3px rgba(0,0,0,.35);
   }
   .bm-cat i.bm-sq{ border-radius:2px; background:#111; }
+
+/* Inline form errors (formError in core.js), in place of alert() pop-ups. */
+.form-error{ color:var(--bad); font-size:13px; font-weight:600; margin-top:6px; }
+[aria-invalid="true"]{ border-color:var(--bad) !important; }
