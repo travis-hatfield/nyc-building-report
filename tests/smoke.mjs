@@ -89,6 +89,26 @@ async function testDobYearFilter(){
   await wait(50);
   const rowCount = (doc.getElementById('dobCfDynamic').innerHTML.match(/<tr class="expandable"/g) || []).length;
   check('filtering to 2024 onward leaves exactly 1 row', rowCount === 1);
+
+  // Keyboard and screen-reader state on the same section.
+  const sec = doc.getElementById('sec-dobComplaints');
+  const row = sec.querySelector('tr.expandable');
+  row.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await wait(50);
+  check('Enter on a complaint row opens its detail', row.getAttribute('aria-expanded') === 'true' && row.nextElementSibling?.classList.contains('detail-row'));
+
+  // Stat filter cards: a minimal section built with the app's own statCard().
+  const box = doc.createElement('div');
+  box.className = 'card'; box.id = 'sec-testStats';
+  box.innerHTML = `<div class="summary-grid">${window.statCard(2, 'All', '', {scope:'testStats'})}${window.statCard(1, 'Heat', '', {scope:'testStats', attr:'cat', value:'heat'})}</div>
+    <table><tbody><tr data-cat="heat"><td>a</td></tr><tr data-cat="noise"><td>b</td></tr></tbody></table>`;
+  doc.getElementById('results').appendChild(box);
+  const heat = box.querySelectorAll('.stat.clickable')[1];
+  check('stat filter cards start unpressed', heat.getAttribute('aria-pressed') === 'false');
+  heat.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  check('the chosen stat filter is marked pressed', heat.getAttribute('aria-pressed') === 'true'
+    && box.querySelectorAll('[aria-pressed="true"]').length === 1);
+  check('the row count note is a live status', box.querySelector('.filter-note')?.getAttribute('role') === 'status');
 }
 
 async function testAddressMatching(){

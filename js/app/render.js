@@ -10,7 +10,7 @@ function statCard(n, label, tone, click){
   if(click){
     const attrPart = click.attr ? ` data-attr="${esc(click.attr)}"` : '';
     const valuePart = click.value !== undefined ? ` data-value="${esc(click.value)}"` : '';
-    return `<div class="stat ${tone||''} clickable" role="button" tabindex="0" data-scope="${esc(click.scope)}"${attrPart}${valuePart}><div class="n">${n}</div><div class="l">${esc(label)}</div></div>`;
+    return `<div class="stat ${tone||''} clickable" role="button" tabindex="0" aria-pressed="false" data-scope="${esc(click.scope)}"${attrPart}${valuePart}><div class="n">${n}</div><div class="l">${esc(label)}</div></div>`;
   }
   return `<div class="stat ${tone||''}"><div class="n">${n}</div><div class="l">${esc(label)}</div></div>`;
 }

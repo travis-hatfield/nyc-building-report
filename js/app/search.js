@@ -680,8 +680,9 @@ function applyStatFilter(card){
   }
 
   const grid = card.closest('.summary-grid');
-  if(grid) grid.querySelectorAll('.stat.clickable').forEach(s => s.classList.remove('active'));
+  if(grid) grid.querySelectorAll('.stat.clickable').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
   card.classList.add('active');
+  card.setAttribute('aria-pressed', 'true');
 
   const details = section.querySelector('details');
   if(details) details.open = true;
@@ -692,6 +693,7 @@ function applyStatFilter(card){
     if(!note){
       note = document.createElement('div');
       note.className = 'filter-note';
+      note.setAttribute('role', 'status'); // read out the new row count
       table.parentNode.insertBefore(note, table);
     }
     const label = card.querySelector('.l').textContent;
