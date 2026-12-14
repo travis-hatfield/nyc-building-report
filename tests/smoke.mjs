@@ -378,6 +378,31 @@ async function testWatchlistListingScraper(){
   check('an already-typed rent is NOT overwritten by a scraped price', doc.querySelector('.cmp-rent')?.value === '3500');
 }
 
+async function testWatchlistCommute(){
+  console.log('\nWatchlist: commute column');
+  const stations = [
+    {stop_name:'96 St', daytime_routes:'1 2 3', gtfs_latitude:'40.7939', gtfs_longitude:'-73.9722', complex_id:'1'},
+    {stop_name:'Chambers St', daytime_routes:'1 2 3', gtfs_latitude:'40.7155', gtfs_longitude:'-74.0093', complex_id:'2'}
+  ];
+  const window = newApp(() => async (url) => {
+    const u = String(url);
+    if(u.includes('39hk-dx4f')) return { ok:true, status:200, json: async () => stations };
+    if(u.includes('geosearch')) return { ok:true, status:200, json: async () => ({features:[{geometry:{coordinates:[-73.9715, 40.7945]}, properties:{label:'x'}}]}) };
+    return { ok:true, status:200, json: async () => [] };
+  });
+  await wait(200);
+  window.localStorage.setItem('nycAptCommuteAnchor', JSON.stringify({address:'Chambers', displayName:'Chambers St, Manhattan', lat:40.7160, lon:-74.0090}));
+  // No lat/lon saved: the column has to geocode it first.
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([{id:'MANHATTAN|250|WEST 96 STREET', houseNumber:'250', street:'West 96 Street', borough:'MANHATTAN', openViolations:0, evictions:0, bedbugs:false, savedAt:new Date().toISOString(), checkedAt:new Date().toISOString()}]));
+  window.document.querySelector('[data-tab="watchlist"]').click();
+  await wait(200);
+  const cell = window.document.querySelector('.cmp-commute');
+  check('commute cell shows estimated minutes', /~\d+ min/.test(cell?.textContent || ''));
+  check('commute cell shows the 1 train bullet', !!cell?.querySelector('.sub-bullet'));
+  check('geocoded coords are saved on the entry', JSON.parse(window.localStorage.getItem('nycAptWatchlist'))[0].lat === 40.7945);
+  window.close();
+}
+
 async function testMultiNeighborhoodCheckboxes(){
   console.log('\nFind Listings: multi-neighborhood checkbox dropdown');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -508,6 +533,7 @@ async function testBuildingAlerts(){
   await testRetryButton();
   await testWatchlistListingScraper();
   await testBuildingAlerts();
+  await testWatchlistCommute();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();
   await testNearbyProxyErrorMessage();
