@@ -63,12 +63,16 @@ function renderCommuteChip(buildingCoords){
   const anchor = loadCommuteAnchor();
   if(!anchor || !buildingCoords) return;
   const miles = haversineMiles(buildingCoords.lat, buildingCoords.lon, anchor.lat, anchor.lon);
-  const dirUrl = `https://www.google.com/maps/dir/?api=1` +
-    `&origin=${buildingCoords.lat},${buildingCoords.lon}` +
-    `&destination=${anchor.lat},${anchor.lon}` +
-    `&travelmode=transit`;
-  const label = anchor.displayName ? anchor.displayName.split(',')[0] : anchor.address;
-  slot.innerHTML = `<a class="commute-chip" href="${esc(dirUrl)}" target="_blank" rel="noopener" title="Google Maps transit directions to ${esc(label)}"><span class="cc-miles">${miles.toFixed(1)} mi</span> to ${esc(label)} ↗</a>`;
+  const dirUrl = commuteDirectionsUrl(buildingCoords, anchor);
+  const label = commuteAnchorLabel(anchor);
+  const chip = (inner, title) => `<a class="commute-chip" href="${esc(dirUrl)}" target="_blank" rel="noopener" title="${esc(title)}">${inner} to ${esc(label)} ↗</a>`;
+  slot.innerHTML = chip(`<span class="cc-miles">${miles.toFixed(1)} mi</span>`, `Google Maps transit directions to ${label}`);
+  commuteEstimateFor(buildingCoords).then(est => {
+    if(!est || !slot.isConnected) return; // a newer report replaced this one
+    const how = est.mode === 'walk' ? 'walking' : `${est.from} to ${est.to}${est.transfer ? ', one transfer' : ''}`;
+    slot.innerHTML = chip(`<span class="cc-miles">${commuteSummaryHtml(est)}</span>`,
+      `Estimated door to door (${how}). Open Google Maps for the real trip.`);
+  });
 }
 document.getElementById('commuteSaveBtn').addEventListener('click', saveCommuteAnchor);
 document.getElementById('commuteInput').addEventListener('keydown', e => { if(e.key==='Enter') saveCommuteAnchor(); });
