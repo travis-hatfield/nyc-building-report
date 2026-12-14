@@ -181,7 +181,27 @@ async function testPeerStats(){
   window.close();
 }
 
+async function testSocrataRetry(){
+  console.log('\nOpen Data retry');
+  let n = 0;
+  const window = newApp('http://localhost/index.html', async url => {
+    if(!String(url).includes('retry')) return ok([]);
+    n++;
+    if(String(url).includes('always')) return {ok:false, status:429, json: async () => ({})};
+    return n === 1 ? {ok:false, status:503, json: async () => ({})} : ok([{id:'x'}]);
+  });
+  await wait(50);
+  const get = window.eval('socrataGet');
+  const r = await get('retry-0001', new window.URLSearchParams({q:'1'}));
+  check('a 503 is retried once and then succeeds', n === 2 && r.rows[0].id === 'x');
+  n = 0;
+  const err = await get('always-retry', new window.URLSearchParams({q:'1'})).catch(e => e);
+  check('a persistent 429 gives a readable message after one retry', n === 2 && /rate-limiting/.test(err.message));
+  window.close();
+}
+
 (async () => {
+  await testSocrataRetry();
   await testPeerStats();
   await testScoutTypicalRent();
   await testAffordableMix();
