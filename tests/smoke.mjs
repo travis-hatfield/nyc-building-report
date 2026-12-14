@@ -464,6 +464,7 @@ async function testBlockMap(){
   const window = newApp(() => async (url) => {
     const u = decodeURIComponent(String(url).replace(/\+/g, ' '));
     if(u.includes('erm2-nwe9') && u.includes('latitude between')) return { ok:true, status:200, json: async () => block };
+    if(u.includes('39hk-dx4f')) return { ok:true, status:200, json: async () => [{stop_name:'Times Sq-42 St', daytime_routes:'N Q R W 1 2 3 7', gtfs_latitude:'40.7559', gtfs_longitude:'-73.9871', complex_id:'611'}] };
     if(u.includes('wvxf-dwi5')) return { ok:true, status:200, json: async () => [{latitude:'40.7600', longitude:'-73.9842', violationstatus:'Open', novissueddate:'2024-01-01'}] };
     return { ok:true, status:200, json: async () => [] };
   });
@@ -478,6 +479,8 @@ async function testBlockMap(){
   const cats = [...doc.querySelectorAll('#sec-blockmap .bm-cat')].map(b => b.dataset.cat);
   check('calls are grouped into noise, heat and pests', ['noise','heat','pests'].every(c => cats.includes(c)));
   check('the busiest address leads the hotspots', doc.querySelector('#sec-blockmap .bm-hot li span')?.textContent === '125 WEST 45 STREET');
+  for(let i=0;i<30;i++){ await wait(100); if(doc.querySelector('#sec-transit .sub-bullet')) break; }
+  check('nearest station routes render as colored bullets', doc.querySelectorAll('#sec-transit .sub-bullet').length === 8);
   doc.querySelector('#sec-blockmap .bm-cat[data-cat="noise"]').click();
   check('clicking a category toggles it off', doc.querySelector('#sec-blockmap .bm-cat[data-cat="noise"]').classList.contains('off'));
   window.close();

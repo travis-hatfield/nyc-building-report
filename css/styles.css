@@ -2381,3 +2381,26 @@
   background:var(--text); color:var(--bg); font-weight:700; text-decoration:none;
 }
 .skip-link:focus, .skip-link:focus-visible{ top:12px; }
+/* Print / Save as PDF, after the redesign: keep chart and badge colors, drop the
+   long Open Data query URLs, and tighten the screen-sized chapter spacing. */
+@media print{
+  *{ -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+  .src-links a::after, a[href*="data.cityofnewyork.us"]::after, a[href*="/api/"]::after,
+  .recent-searches, .hero-ctas, .report-hero .hero-skyline{ content:"" !important; }
+  .recent-searches, .hero-ctas, .report-hero .hero-skyline, .src-links{ display:none !important; }
+  #results .card:not(.case-file-card):not(.worst-landlord-banner):not(.rent-stab-banner):not(.external-sources){
+    padding:16pt 0 !important;
+  }
+  .report-hero{ padding:0 0 8pt !important; min-height:0 !important; }
+  .grade-canvas{ padding:6pt 0 !important; }
+  .tr-grid{ grid-template-columns:1fr 1fr !important; }
+  /* Let long sections flow across pages instead of each jumping to a fresh one;
+     keep headings with what follows and table rows whole. */
+  #results .card{ break-inside:auto !important; page-break-inside:auto !important; }
+  #results h2, #results h3, .section-title, .card-head{ break-after:avoid; page-break-after:avoid; }
+  #results tr, .stat, .grade-canvas, .tr-chart{ break-inside:avoid; page-break-inside:avoid; }
+  #results::after{
+    content:"Compiled from public NYC Open Data (HPD, DOB, DOI, 311). Records can lag; verify anything important with the agency.";
+    display:block; margin-top:18pt; padding-top:8pt; border-top:1px solid #ccc; font-size:8.5pt; color:#555;
+  }
+}
