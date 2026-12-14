@@ -91,6 +91,7 @@ async function runSearch(){
         </div>
         <p class="score-blurb" id="gradeCanvasBlurb">Compiling the record from HPD, DOB, DOI, and NYC 311.</p>
         <div id="gradeCanvasReasons"></div>
+        <div id="gradeCanvasPeers"></div>
       </div>
 
       <div class="card full">
@@ -500,6 +501,7 @@ async function runSearch(){
   }
   currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
   if(typeof recordRecentSearch === 'function') recordRecentSearch(currentSearch);
+  if(typeof renderPeerComparison === 'function') renderPeerComparison(currentSearch);
 
   // Transit/flood/sun/exemptions/portfolio were kicked off early (right after
   // the datasets started loading) so they can render as soon as their source
