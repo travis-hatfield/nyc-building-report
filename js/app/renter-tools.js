@@ -90,6 +90,17 @@ function fmtMoney(n){
   return '$' + Math.round(n).toLocaleString('en-US');
 }
 
+// Move-in costs as one stacked bar, so a broker fee's share is obvious at a glance.
+function moveInBar(parts){
+  const items = parts.filter(p => p.n > 0);
+  const sum = items.reduce((t, p) => t + p.n, 0);
+  if(!sum) return '';
+  return `<div class="tr-split calc-bar" role="img" aria-label="${items.map(p => `${p.label} ${fmtMoney(p.n)}`).join(', ')}">
+      ${items.map(p => `<span style="width:${p.n / sum * 100}%;background:${p.color}" title="${esc(p.label)}: ${fmtMoney(p.n)}"></span>`).join('')}
+    </div>
+    <div class="tr-legend">${items.map(p => `<span><i style="background:${p.color}"></i>${esc(p.label)} <b>${p.n / sum < 0.005 ? '<1' : Math.round(p.n / sum * 100)}%</b></span>`).join('')}</div>`;
+}
+
 const calcRunBtn = document.getElementById('calcRunBtn');
 const calcResultEl = document.getElementById('calcResult');
 calcRunBtn.addEventListener('click', () => {
@@ -125,13 +136,27 @@ calcRunBtn.addEventListener('click', () => {
     flags.push(`This deposit (${fmtMoney(deposit)}) is more than one month's rent (${fmtMoney(rent)}). Under NY's Housing Stability and Tenant Protection Act of 2019, security deposits statewide are capped at one month's rent — worth confirming with the landlord.`);
   }
 
+  if(brokerFee > 0){
+    flags.push(`Since June 2025, NYC's FARE Act bars landlords and their brokers from charging tenants a broker fee when the broker was hired by the landlord (most listing agents). You should only pay one if you hired the broker yourself.`);
+  }
+
   let ratioHtml = '';
   if(income > 0){
     const ratio = (rent * 12) / income;
     const pct = Math.round(ratio * 100);
     const tone = ratio <= 0.30 ? 'good' : ratio <= 0.40 ? 'warn' : 'bad';
     const label = ratio <= 0.30 ? 'Comfortable' : ratio <= 0.40 ? 'Tight' : 'Stretched';
-    ratioHtml = `<div class="calc-ratio ${tone}">${label} — rent is ${pct}% of gross income</div>
+    const need40 = rent * 40, need80 = rent * 80;
+    const qualifies = income >= need40;
+    // Gauge from 0% to 60% of income on rent, with the 30% and 40% marks.
+    const gaugePos = Math.min(100, pct / 60 * 100);
+    ratioHtml = `<div class="calc-gauge" role="img" aria-label="Rent is ${pct}% of gross income">
+        <div class="calc-gauge-track"><span class="calc-gauge-marker" style="left:${gaugePos}%"></span></div>
+        <div class="calc-gauge-ticks"><span style="left:0">0%</span><span style="left:50%">30%</span><span style="left:66.7%">40%</span><span style="left:100%">60%+</span></div>
+      </div>
+      <div class="calc-ratio ${tone}">${label}: rent is ${pct}% of gross income</div>
+      <div class="calc-line"><span>40× rule (income needed to qualify alone)</span><span class="amt ${qualifies ? 'calc-ok' : 'calc-short'}">${fmtMoney(need40)} ${qualifies ? '✓' : `(short ${fmtMoney(need40 - income)})`}</span></div>
+      ${qualifies ? '' : `<div class="calc-line"><span>Guarantor income usually needed (80×)</span><span class="amt">${fmtMoney(need80)}</span></div>`}
         <p class="hint" style="margin-top:8px;">The common guideline is to keep rent at or under 30% of gross income. Many NYC landlords also require annual income of 40× the monthly rent (or a guarantor at ~80×) to approve an application — check the listing.</p>`;
   }
 
@@ -140,6 +165,12 @@ calcRunBtn.addEventListener('click', () => {
         <div class="n">${fmtMoney(total)}</div>
         <div class="l">Estimated total to move in</div>
       </div>
+      ${moveInBar([
+        {label:"First month", n:firstMonth, color:'var(--line-blue)'},
+        {label:'Deposit', n:deposit, color:'var(--line-green)'},
+        {label:'Broker fee', n:brokerFee, color:'var(--line-orange)'},
+        {label:'Application', n:appFees, color:'var(--line-purple)'}
+      ])}
       <div class="calc-line"><span>First month's rent</span><span class="amt">${fmtMoney(firstMonth)}</span></div>
       <div class="calc-line"><span>Security deposit</span><span class="amt">${fmtMoney(deposit)}</span></div>
       <div class="calc-line"><span>Broker fee</span><span class="amt">${fmtMoney(brokerFee)}</span></div>
