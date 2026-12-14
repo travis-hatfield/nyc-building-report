@@ -479,6 +479,51 @@ async function testAppScriptsLoad(){
   dom.window.close();
 }
 
+async function testBuildingAlerts(){
+  console.log('\nWatchlist: building alerts turn on, send street spellings, show alerts');
+  const posts = [];
+  const token = 'a'.repeat(32);
+  const alert = {at:'2030-01-02T00:00:00Z', building:'x', label:'350 5th Avenue, Manhattan',
+    violations:[{id:'1', cls:'C', date:'2030-01-01', text:'Rodents <b>', apt:'4B'}], complaints:[{id:'9', date:'2030-01-01', apt:'', problems:['HEAT/HOT WATER: ENTIRE BUILDING']}]};
+  const window = newApp(() => async (url, opts) => {
+    const u = String(url);
+    if(u.startsWith('/api/building-alerts')){
+      if(opts && opts.method === 'POST'){
+        posts.push(JSON.parse(opts.body));
+        return { ok:true, status:200, json: async () => ({token, configured:true, emailAvailable:false, buildings:1, alerts:[]}) };
+      }
+      if(u.includes('token=')) return { ok:true, status:200, json: async () => ({configured:true, emailAvailable:false, buildings:1, alerts:[alert]}) };
+      return { ok:true, status:200, json: async () => ({configured:true, emailAvailable:false}) };
+    }
+    return { ok:true, status:200, json: async () => [] };
+  });
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([{id:'MANHATTAN|350|5 AVENUE', houseNumber:'350', street:'5th Avenue', borough:'MANHATTAN',
+    grade:null, score:null, openViolations:0, evictions:0, bedbugs:false, savedAt:new Date().toISOString(), checkedAt:new Date().toISOString()}]));
+  await wait(200);
+  const doc = window.document;
+  doc.querySelector('[data-tab="watchlist"]').click();
+  await wait(100);
+  const form = doc.getElementById('alertsOnForm');
+  check('alerts card offers "Turn on alerts"', !!form);
+  check('says email is not set up when the server has no email provider', /not set up/.test(doc.getElementById('alertsContainer').textContent));
+  form.dispatchEvent(new window.Event('submit', {bubbles:true, cancelable:true}));
+  await wait(100);
+  const b = posts[0] && posts[0].buildings[0];
+  check('turning on sends the watched building', b && b.house === '350' && b.boro === 'MANHATTAN');
+  check('sends 5, 5TH and FIFTH spellings', b && ['5 AVENUE','5TH AVENUE','FIFTH AVENUE'].every(f => b.forms.includes(f)));
+  check('device token is stored', JSON.parse(window.localStorage.getItem('nycAptAlerts') || '{}').token === token);
+  check('card shows alerts are on', !!doc.getElementById('alertsOffBtn'));
+
+  // A later visit: the server has found something new since this device last looked.
+  window.localStorage.setItem('nycAptAlerts', JSON.stringify({token, seenAt:'2030-01-01T00:00:00Z'}));
+  await window.eval('refreshAlerts()');
+  check('new alerts put a count on the Watchlist tab', doc.querySelector('[data-tab="watchlist"] .alert-dot')?.textContent === '1');
+  window.eval('renderAlertsPanel()');
+  const html = doc.getElementById('alertsContainer').innerHTML;
+  check('alert lists the violation and the complaint', html.includes('Rodents &lt;b&gt;') && html.includes('HEAT/HOT WATER'));
+  check('viewing the alerts clears the tab count', !doc.querySelector('[data-tab="watchlist"] .alert-dot'));
+}
+
 async function testTabKeyboardNavigation(){
   console.log('\nTabs: arrow keys and ARIA wiring');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -514,6 +559,7 @@ async function testTabKeyboardNavigation(){
   await testMultiNeighborhoodCheckboxes();
   await testRetryButton();
   await testWatchlistListingScraper();
+  await testBuildingAlerts();
   await testWatchlistCommute();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();
