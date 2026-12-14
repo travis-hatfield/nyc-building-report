@@ -2404,3 +2404,10 @@
     display:block; margin-top:18pt; padding-top:8pt; border-top:1px solid #ccc; font-size:8.5pt; color:#555;
   }
 }
+
+  .bm-viol{ display:grid; place-items:center; }
+  .bm-viol span{
+    display:grid; place-items:center; background:#111; color:#fff; border:2px solid #fff; border-radius:4px;
+    font:800 11px/1 "Inter Tight", Inter, system-ui, sans-serif; box-shadow:0 1px 3px rgba(0,0,0,.35);
+  }
+  .bm-cat i.bm-sq{ border-radius:2px; background:#111; }
