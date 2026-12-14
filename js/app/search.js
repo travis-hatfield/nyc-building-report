@@ -5,6 +5,7 @@
 // ---------- Main search flow ----------
 const resultsEl = document.getElementById('results');
 const searchBtn = document.getElementById('searchBtn');
+const DEFAULT_TITLE = document.title;
 let currentSearch = null; // snapshot of the most recent completed search, for "Save to Watchlist"
 
 async function runSearch(){
@@ -25,6 +26,8 @@ async function runSearch(){
   const ctx = {houseNumber, streetTokens: streetTokens(streetRaw), borough};
   // Keep the address in the address bar, so a refresh, bookmark or copied URL
   // reopens this report (autoRunFromUrl below reads the same ?a=&s=&b=).
+  // The tab title names the building too, for bookmarks, history and the share sheet.
+  document.title = `${houseNumber} ${streetRaw}, ${BORO_NAMES[borough] || borough} | NYC Building Report`;
   try{
     history.replaceState(null, '', `${location.pathname}?${reportQuery(houseNumber, streetRaw, borough)}`);
   }catch(_){ /* sandboxed or file: pages can refuse; the report still works */ }
@@ -648,6 +651,7 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   guessBanner.classList.remove('show');
   resultsEl.classList.remove('show'); resultsEl.innerHTML='';
   try{ history.replaceState(null, '', location.pathname); }catch(_){}
+  document.title = DEFAULT_TITLE;
 });
 ueInput.addEventListener('keydown', e => { if(e.key==='Enter') runSearch(); });
 

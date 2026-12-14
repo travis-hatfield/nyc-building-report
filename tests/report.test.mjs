@@ -68,9 +68,10 @@ async function testShareableUrl(){
   doc.getElementById('searchBtn').click();
   await wait(50);
   const p = new window.URLSearchParams(window.location.search);
+  check('tab title names the building', doc.title.startsWith('123 West 45 Street, Manhattan'));
   check('search puts the address in the URL', p.get('a') === '123' && p.get('s') === 'West 45 Street' && p.get('b') === 'MANHATTAN');
   doc.getElementById('clearBtn').click();
-  check('Clear removes it again', window.location.search === '');
+  check('Clear removes it again', window.location.search === '' && !doc.title.startsWith('123'));
   window.close();
 
   // Opening that URL runs the report.
