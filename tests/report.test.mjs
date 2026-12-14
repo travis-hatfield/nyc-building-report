@@ -135,7 +135,19 @@ async function testRecentSearches(){
   window.close();
 }
 
+async function testAffordableMix(){
+  console.log('\nAffordable mix bars');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const bar = window.eval('affMixBar')('Income tiers', window.eval('AFF_TIERS'), {extremely_low: 1, low: 3});
+  check('segments are sized by share', bar.includes('width:25%') && bar.includes('width:75%'));
+  check('empty tiers are left out', !bar.includes('Very low'));
+  check('nothing to show gives no bar', window.eval('affMixBar')('Unit mix', window.eval('AFF_BEDS'), {}) === '');
+  window.close();
+}
+
 (async () => {
+  await testAffordableMix();
   await testRecentSearches();
   await testExploreGlance();
   await testQueryCache();

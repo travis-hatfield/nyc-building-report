@@ -2294,3 +2294,11 @@
 }
 .recent-chip:not(:has(.recent-grade)){ padding-left:12px; }
 .recent-searches .recent-clear, .recent-searches .recent-clear:hover{ background:none; border:0; box-shadow:none; color:var(--muted); font-size:13px; font-weight:600; text-decoration:underline; padding:4px 6px; }
+
+/* Affordable: income-tier and unit-mix bars */
+.aff-summary{ margin-bottom:18px; }
+.aff-summary-bars{ display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:18px 28px; margin-top:18px; }
+.ap-mix{ margin-top:12px; }
+.ap-mix-title{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+.ap-mix-bar{ height:12px; }
+.ap-mix .tr-legend{ font-size:12.5px; margin-top:6px; }
