@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "NYC apartment and building research tool: static frontend plus Vercel serverless functions.",
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "test": "node scripts/versions.mjs --check && node tests/planner.test.mjs && node tests/scout.test.mjs && node tests/watch.test.mjs && node tests/building-alerts.test.mjs && node tests/overpass.test.mjs && node tests/affordable.test.mjs && node tests/trends.test.mjs && node tests/report.test.mjs && node tests/commute.test.mjs && node tests/smoke.mjs",
