@@ -154,6 +154,7 @@ async function runNeighborhoodSearch(){
         <div class="card full">
           <p class="hint" style="margin-top:0;">${list.length}${possiblyTruncated?'+':''} building${list.length===1?'':'s'} with a violation on record in <strong>${esc(matches.join(', '))}</strong>, ${esc(BORO_NAMES[boro]||boro)}. Click any building to run the full check on it.</p>
           ${possiblyTruncated ? `<p class="hint" style="color:var(--warn);">⚠️ That's a lot of neighborhoods matched at once — this hit the per-search fetch cap, so the rankings below are drawn from a large but not exhaustive sample. Pick one of the specific neighborhoods above (e.g. just "${esc(matches[0])}") for a complete ranking.</p>` : ''}
+          ${exploreGlanceHtml(list)}
           <div class="neighborhood-cols">
             <div>
               <h3 style="margin:0 0 8px; font-size:1rem;" title="Ranked among buildings that have at least one violation on record — buildings with zero violations aren't captured by this search at all, see note above.">🏆 Best records (among buildings with violations)</h3>
@@ -173,6 +174,42 @@ async function runNeighborhoodSearch(){
     exploreBtn.textContent = '🗺️ Search neighborhood';
   }
 }
+// Neighborhood at a glance: headline tiles plus how open violations spread across
+// buildings, so a renter sees whether trouble is everywhere or in a few addresses.
+const EXPLORE_BANDS = [
+  {label:'None open', test: n => n === 0,           color:'var(--line-green)'},
+  {label:'1 to 5',    test: n => n >= 1 && n <= 5,  color:'var(--line-yellow)'},
+  {label:'6 to 20',   test: n => n >= 6 && n <= 20, color:'var(--line-orange)'},
+  {label:'21+',       test: n => n > 20,            color:'var(--line-red)'}
+];
+function exploreGlanceHtml(list){
+  const total = list.length;
+  const openSum = list.reduce((t, b) => t + b.open, 0);
+  const cSum = list.reduce((t, b) => t + b.classC, 0);
+  const withC = list.filter(b => b.classC > 0).length;
+  const bands = EXPLORE_BANDS.map(b => ({...b, n: list.filter(x => b.test(x.open)).length}));
+  const pct = n => total ? Math.round(n / total * 100) : 0;
+  // Share of all open violations held by the worst 10% of buildings.
+  const sorted = list.map(b => b.open).sort((a, b) => b - a);
+  const top = sorted.slice(0, Math.max(1, Math.ceil(total / 10))).reduce((t, n) => t + n, 0);
+  const concentration = openSum ? Math.round(top / openSum * 100) : 0;
+  const fmt = n => n.toLocaleString();
+  return `<div class="explore-glance">
+      <div class="summary-grid">
+        ${statCard(fmt(total), 'Buildings on record')}
+        ${statCard(fmt(openSum), 'Open violations', openSum ? 'warn' : 'good')}
+        ${statCard(fmt(cSum), 'Open Class C (hazardous)', cSum ? 'bad' : 'good')}
+        ${statCard(`${pct(withC)}%`, 'Buildings with open Class C', withC ? 'bad' : 'good')}
+      </div>
+      <h3 class="tr-h">Open violations per building</h3>
+      <div class="tr-split" role="img" aria-label="${bands.map(b => `${b.label}: ${b.n} buildings`).join(', ')}">
+        ${bands.filter(b => b.n).map(b => `<span style="width:${b.n / total * 100}%;background:${b.color}" title="${esc(b.label)}: ${b.n}"></span>`).join('')}
+      </div>
+      <div class="tr-legend">${bands.map(b => `<span><i style="background:${b.color}"></i>${esc(b.label)}: <b>${fmt(b.n)}</b> (${pct(b.n)}%)</span>`).join('')}</div>
+      ${openSum ? `<p class="hint explore-concentration">The worst 10% of buildings hold <b>${concentration}%</b> of open violations${concentration >= 50 ? ', so trouble here is concentrated in a few addresses' : ''}.</p>` : ''}
+    </div>`;
+}
+
 exploreBtn.addEventListener('click', runNeighborhoodSearch);
 document.getElementById('neighborhoodInput').addEventListener('keydown', e => { if(e.key==='Enter') runNeighborhoodSearch(); });
 // Building rows act as buttons: Enter or Space runs the check, same as a click.

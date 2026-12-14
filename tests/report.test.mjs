@@ -102,7 +102,20 @@ async function testGradeReasons(){
   window.close();
 }
 
+async function testExploreGlance(){
+  console.log('\nExplore at a glance');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const list = [0, 0, 3, 12, 40].map((open, i) => ({open, classC: i === 4 ? 2 : 0}));
+  const html = window.eval('exploreGlanceHtml')(list);
+  check('counts open violations', html.includes('>55<'));
+  check('bands buildings by open violations', html.includes('None open: <b>2</b> (40%)') && html.includes('21+: <b>1</b> (20%)'));
+  check('reports concentration in the worst buildings', html.includes('<b>73%</b>'));
+  window.close();
+}
+
 (async () => {
+  await testExploreGlance();
   await testQueryCache();
   await testShareableUrl();
   await testGradeReasons();
