@@ -2278,3 +2278,19 @@
   .wc-val{ font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; min-width:3.5em; text-align:right; }
   .wc-best{ color:#c99a00; }
   .wc-note{ font-size:12px; color:var(--muted); margin:6px 0 0; }
+
+/* Recent searches under the search form */
+.recent-searches{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; }
+.recent-label{ font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:2px; }
+.recent-chip{
+  display:inline-flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border-radius:999px;
+  background:var(--panel2); color:var(--text); border:1px solid var(--border); font-weight:600; font-size:14px;
+}
+.recent-chip:hover{ border-color:var(--line-blue); background:var(--panel2); }
+.recent-chip small{ font-weight:400; color:var(--muted); font-size:inherit; }
+.recent-grade{
+  display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%;
+  font-size:13px; font-weight:800; border:2px solid;
+}
+.recent-chip:not(:has(.recent-grade)){ padding-left:12px; }
+.recent-searches .recent-clear, .recent-searches .recent-clear:hover{ background:none; border:0; box-shadow:none; color:var(--muted); font-size:13px; font-weight:600; text-decoration:underline; padding:4px 6px; }
