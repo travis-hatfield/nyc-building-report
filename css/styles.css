@@ -2429,3 +2429,8 @@
 .calc-gauge-ticks span:last-child{ transform:translateX(-100%); }
 .calc-ok{ color:var(--good); }
 .calc-short{ color:var(--bad); }
+  .bm-hot-btn{ all:unset; box-sizing:border-box; cursor:pointer; width:100%; display:grid; grid-template-columns:10px minmax(0,1fr) auto; gap:8px; align-items:center; padding:2px 6px; border-radius:6px; }
+  .bm-hot-btn:hover{ background:var(--panel2); }
+  .bm-hot-btn:focus-visible{ outline:2px solid var(--text); }
+  .bm-hot-btn i{ width:10px; height:10px; border-radius:50%; }
+  .bm-hot-btn span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
