@@ -26,14 +26,16 @@ function trendYearCounts(rows, dateOf, truncated){
   return {counts, firstFull: min === Infinity ? null : (truncated ? min + 1 : min)};
 }
 
-// Year range for the chart: the last 8 years at most, starting no earlier than
-// the latest "first complete year" among truncated series, so no bar is a
-// misleading partial count.
+// Year range for the chart: the last 8 years, trimmed at the front while no
+// series has a complete count for that year. Each series still only draws bars
+// from its own first complete year (see renderTrends), so one truncated feed
+// such as 311 doesn't hide the other feeds' older years.
 function trendYearRange(series, nowYear){
+  const has = y => series.some(s => s.firstFull && y >= s.firstFull && (s.counts[y] || 0) > 0);
   let start = nowYear - 7;
-  series.forEach(s => { if(s.truncated && s.firstFull) start = Math.max(start, s.firstFull); });
+  while(start < nowYear && !has(start)) start++;
   const years = [];
-  for(let y = Math.min(start, nowYear); y <= nowYear; y++) years.push(y);
+  for(let y = start; y <= nowYear; y++) years.push(y);
   return years;
 }
 
@@ -62,17 +64,20 @@ function renderTrends(resultsByKey, nowDate){
   if(!total) return `<p class="empty">No violations, complaints or 311 requests on file to chart.</p>`;
 
   const years = trendYearRange(series, nowYear);
-  const max = Math.max(1, ...years.flatMap(y => series.map(s => s.counts[y] || 0)));
+  const max = Math.max(1, ...years.flatMap(y => series.map(s => (s.truncated && y < s.firstFull) ? 0 : (s.counts[y] || 0))));
   const bars = years.map(y => `
       <div class="tr-col">
         <div class="tr-bars">${series.map(s => {
+          if(s.truncated && y < s.firstFull) return `<span class="tr-bar tr-na" title="${s.label}, ${y}: older records not returned"></span>`;
           const n = s.counts[y] || 0;
           return `<span class="tr-bar" style="height:${(n / max * 100).toFixed(1)}%;background:${s.color}" title="${s.label}, ${y}: ${n}"><b>${n || ''}</b></span>`;
         }).join('')}</div>
         <span class="tr-year">'${String(y).slice(2)}${y === nowYear ? '*' : ''}</span>
       </div>`).join('');
   // Screen readers get the numbers as text in place of the bars.
-  const barsLabel = series.map(s => `${s.label} by year: ` + years.map(y => `${y}, ${s.counts[y] || 0}`).join('; ')).join('. ');
+  // Built only from fixed labels and numbers, so it needs no escaping.
+  const barsLabel = series.map(s => `${s.label} by year: ` +
+    years.filter(y => !(s.truncated && y < s.firstFull)).map(y => `${y}, ${s.counts[y] || 0}`).join('; ')).join('. ');
   const legend = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('');
 
   // Heatmap: HPD complaints + 311, the two "tenants calling about problems" feeds.
@@ -88,7 +93,7 @@ function renderTrends(resultsByKey, nowDate){
   const heatTotal = Object.values(grid).flat().reduce((a, b) => a + b, 0);
   const heatLabel = `HPD complaints and 311 requests by month since January ${nowYear - 2}: ${heatTotal} in all` +
     (peak.n ? `, busiest month ${peak.label} with ${peak.n}.` : '.');
-  const heat = `<div class="tr-heat" role="img" aria-label="${esc(heatLabel)}">
+  const heat = `<div class="tr-heat" role="img" aria-label="${heatLabel}">
       <span></span>${TREND_MONTHS.map(m => `<span class="tr-m">${m[0]}</span>`).join('')}
       ${Object.entries(grid).map(([y, arr]) => `<span class="tr-hy">${y}</span>` +
         arr.map((n, i) => `<i class="lv${heatLevel(n)}" title="${TREND_MONTHS[i]} ${y}: ${n}"></i>`).join('')).join('')}
@@ -106,14 +111,14 @@ function renderTrends(resultsByKey, nowDate){
 
   const partial = series.filter(s => s.truncated).map(s => s.label);
   const note = `* ${nowYear} is year to date.` + (partial.length
-    ? ` ${partial.join(' and ')} ${partial.length === 1 ? 'shows' : 'show'} only the most recent records the city returns, so older years are left off.`
+    ? ` ${partial.join(' and ')} ${partial.length === 1 ? 'shows' : 'show'} only the most recent records the city returns, so its bars start at the first full year returned.`
     : '');
 
   return `
     <div class="tr-grid">
       <div>
         <h3 class="tr-h">By year</h3>
-        <div class="tr-chart" role="img" aria-label="${esc(barsLabel)}">${bars}</div>
+        <div class="tr-chart" role="img" aria-label="${barsLabel}">${bars}</div>
         <div class="tr-legend">${legend}</div>
       </div>
       <div>
