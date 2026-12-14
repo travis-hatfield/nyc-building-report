@@ -796,6 +796,33 @@ async function testDeepLinkToLazyTab(){
   window.close();
 }
 
+async function testAddressAutocompleteAria(){
+  console.log('\nAddress autocomplete: combobox ARIA and keyboard pick');
+  const window = newApp(() => async (url) => {
+    if(String(url).includes('geosearch')) return json({features:[
+      {properties:{label:'250 West 96 Street, Manhattan', layer:'address', housenumber:'250', street:'West 96 Street', borough:'Manhattan'}},
+      {properties:{label:'250 West 97 Street, Manhattan', layer:'address', housenumber:'250', street:'West 97 Street', borough:'Manhattan'}}
+    ]});
+    return json([]);
+  });
+  await wait(100);
+  const doc = window.document;
+  const input = doc.getElementById('ueInput');
+  check('input is a combobox tied to its list', input.getAttribute('role') === 'combobox'
+    && doc.getElementById(input.getAttribute('aria-controls'))?.getAttribute('role') === 'listbox');
+  input.value = '250 west 9';
+  input.dispatchEvent(new window.Event('input'));
+  await until(() => input.getAttribute('aria-expanded') === 'true');
+  check('suggestions open and are announced as options', doc.querySelectorAll('[role="option"]').length === 2);
+  const key = k => input.dispatchEvent(new window.KeyboardEvent('keydown', {key:k, bubbles:true}));
+  key('ArrowDown'); key('ArrowDown');
+  const active = doc.getElementById(input.getAttribute('aria-activedescendant'));
+  check('arrow keys move the active option', active?.textContent.includes('97 Street') && active.getAttribute('aria-selected') === 'true');
+  key('Enter');
+  check('Enter picks it and fills the form', doc.getElementById('streetName').value === 'West 97 Street' && input.getAttribute('aria-expanded') === 'false');
+  window.close();
+}
+
 (async () => {
   await testAppScriptsLoad();
   await testAddressMatching();
@@ -818,6 +845,7 @@ async function testDeepLinkToLazyTab(){
   await testExploreFlow();
   await testWatchlistRecheckAndRemove();
   await testDeepLinkToLazyTab();
+  await testAddressAutocompleteAria();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

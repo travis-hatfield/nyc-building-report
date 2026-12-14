@@ -148,12 +148,24 @@ function attachGeoSearchAutocomplete(input, opts){
   const menu = document.createElement('div');
   menu.className = 'geo-autocomplete-menu';
   menu.hidden = true;
+  // ARIA combobox wiring, so screen readers announce the suggestions and the
+  // one picked with the arrow keys (focus stays in the input).
+  menu.id = `geo-ac-${(input.id || 'input')}`;
+  menu.setAttribute('role', 'listbox');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', menu.id);
+  input.setAttribute('aria-expanded', 'false');
   document.body.appendChild(menu);
   let feats = [];
   let activeIdx = -1;
   let debounceTimer = null;
   let currentController = null;
-  const hide = () => { menu.hidden = true; activeIdx = -1; };
+  const hide = () => {
+    menu.hidden = true; activeIdx = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
   const position = () => {
     const r = input.getBoundingClientRect();
     menu.style.top = (r.bottom + window.scrollY + 4) + 'px';
@@ -165,8 +177,10 @@ function attachGeoSearchAutocomplete(input, opts){
       const label = (f.properties && f.properties.label) || '';
       const layer = (f.properties && f.properties.layer) || '';
       const hint = layer === 'venue' ? '📍' : layer === 'address' ? '🏠' : layer === 'street' ? '🛣️' : '📌';
-      return `<div class="geo-item${i===activeIdx?' active':''}" data-idx="${i}"><span class="geo-pin">${hint}</span><span class="geo-label">${esc(label)}</span></div>`;
+      return `<div class="geo-item${i===activeIdx?' active':''}" id="${menu.id}-${i}" role="option" aria-selected="${i===activeIdx}" data-idx="${i}"><span class="geo-pin" aria-hidden="true">${hint}</span><span class="geo-label">${esc(label)}</span></div>`;
     }).join('');
+    if(activeIdx >= 0) input.setAttribute('aria-activedescendant', `${menu.id}-${activeIdx}`);
+    else input.removeAttribute('aria-activedescendant');
   };
   const doSelect = (i) => {
     const f = feats[i]; if(!f) return;
@@ -192,6 +206,7 @@ function attachGeoSearchAutocomplete(input, opts){
         render();
         position();
         menu.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
       }catch(e){ if(e.name !== 'AbortError'){ /* silent fail — autocomplete is progressive-enhancement */ } }
     }, 180);
   });
