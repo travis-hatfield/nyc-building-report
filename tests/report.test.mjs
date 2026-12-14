@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// Building report: shareable URL, Open Data query cache, grade reasons.
+// Loads the real page in jsdom with fetch mocked, like tests/smoke.mjs.
+import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+const appFiles = [...indexHtml.matchAll(/<script src="\/(js\/app\/[^"?]+)[^"]*"[^>]*><\/script>/g)].map(m => m[1]);
+const appScripts = appFiles
+  .map(f => `<script>${readFileSync(join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}</script>`)
+  .join('\n');
+const html = indexHtml
+  .replace(/<script src="\/js\/[^"]*"[^>]*><\/script>/g, '')
+  .replace('</body>', () => `${appScripts}</body>`);
+
+let pass = 0, fail = 0;
+const check = (name, cond) => { if(cond){ pass++; console.log(`  ok - ${name}`); } else { fail++; console.error(`  FAIL - ${name}`); } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function newApp(url, fetchImpl){
+  const dom = new JSDOM(html, {
+    url, runScripts: 'dangerously', pretendToBeVisual: true,
+    beforeParse(window){
+      window.fetch = fetchImpl;
+      window.matchMedia = () => ({matches:false, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}});
+    }
+  });
+  return dom.window;
+}
+const ok = rows => ({ok:true, status:200, json: async () => rows});
+
+async function testQueryCache(){
+  console.log('\nOpen Data query cache');
+  let calls = 0, fails = 0;
+  const window = newApp('http://localhost/index.html', async url => {
+    if(String(url).includes('fail')){ fails++; return {ok:false, status:500, json: async () => ({})}; }
+    calls++;
+    return ok([{id:'1'}]);
+  });
+  await wait(50);
+  const get = window.eval('socrataGet');
+  const P = q => new window.URLSearchParams({$where: q});
+  const [a, b] = await Promise.all([get('abcd-1234', P('x=1')), get('abcd-1234', P('x=1'))]);
+  check('two identical requests at once make one network call', calls === 1);
+  const c = await get('abcd-1234', P('x=1'));
+  check('a repeat request is served from cache', calls === 1 && c.rows[0].id === '1');
+  a.rows[0].id = 'changed';
+  check('callers get their own copies of rows', b.rows[0].id === '1' && c.rows[0].id === '1');
+  await get('abcd-1234', P('x=2'));
+  check('a different query goes to the network', calls === 2);
+  await get('fail-0000', P('x=1')).catch(() => {});
+  await get('fail-0000', P('x=1')).catch(() => {});
+  check('failed requests are not cached', fails === 2);
+  window.close();
+}
+
+async function testShareableUrl(){
+  console.log('\nShareable report URL');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const doc = window.document;
+  doc.getElementById('houseNumber').value = '123';
+  doc.getElementById('streetName').value = 'West 45 Street';
+  doc.getElementById('borough').value = 'MANHATTAN';
+  doc.getElementById('searchBtn').click();
+  await wait(50);
+  const p = new window.URLSearchParams(window.location.search);
+  check('search puts the address in the URL', p.get('a') === '123' && p.get('s') === 'West 45 Street' && p.get('b') === 'MANHATTAN');
+  doc.getElementById('clearBtn').click();
+  check('Clear removes it again', window.location.search === '');
+  window.close();
+
+  // Opening that URL runs the report.
+  let asked = false;
+  const w2 = newApp('http://localhost/index.html?a=123&s=West+45+Street&b=MANHATTAN', async url => {
+    if(String(url).includes('data.cityofnewyork.us')) asked = true;
+    return ok([]);
+  });
+  await wait(300);
+  check('a shared link opens the report', asked && w2.document.querySelector('.report-hero h1')?.textContent.includes('123 West 45 Street'));
+  w2.close();
+}
+
+async function testGradeReasons(){
+  console.log('\nGrade reasons');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const grade = window.eval('computeBuildingGrade')({
+    violations: {rows: [
+      {violationstatus:'Open', class:'C'}, {violationstatus:'Open', class:'C'}, {violationstatus:'Open', class:'B'}
+    ]},
+    evictions: {rows: [{}]}
+  });
+  check('reasons are sorted biggest first', grade.reasons[0].points === 8 && grade.reasons[1].points === 6);
+  const html = window.eval('renderGradeReasons')(grade);
+  check('reason list shows points and text', html.includes('−8') && html.includes('1 executed eviction'));
+  const clean = window.eval('renderGradeReasons')(window.eval('computeBuildingGrade')({}));
+  check('a clean building says so', clean.includes('Nothing in the public record'));
+  window.close();
+}
+
+(async () => {
+  await testQueryCache();
+  await testShareableUrl();
+  await testGradeReasons();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error('Report test crashed:', e); process.exit(1); });

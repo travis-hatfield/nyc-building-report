@@ -23,6 +23,11 @@ async function runSearch(){
   }
 
   const ctx = {houseNumber, streetTokens: streetTokens(streetRaw), borough};
+  // Keep the address in the address bar, so a refresh, bookmark or copied URL
+  // reopens this report (autoRunFromUrl below reads the same ?a=&s=&b=).
+  try{
+    history.replaceState(null, '', `${location.pathname}?${reportQuery(houseNumber, streetRaw, borough)}`);
+  }catch(_){ /* sandboxed or file: pages can refuse; the report still works */ }
   const wowUrl = `https://whoownswhat.justfix.org/en/address/${encodeURIComponent(borough)}/${encodeURIComponent(houseNumber)}/${encodeURIComponent(ctx.streetTokens.join(' '))}`;
 
   // Live rental listings are proprietary (StreetEasy/Zillow/etc. have no open API and
@@ -85,6 +90,7 @@ async function runSearch(){
           </div>
         </div>
         <p class="score-blurb" id="gradeCanvasBlurb">Compiling the record from HPD, DOB, DOI, and NYC 311.</p>
+        <div id="gradeCanvasReasons"></div>
       </div>
 
       <div class="card full">
@@ -454,6 +460,8 @@ async function runSearch(){
       F: 'Serious signals on record. Reconsider or verify very carefully.'
     };
     blurb.textContent = blurbs[gradeInfo.grade] || blurb.textContent;
+    const reasonsSlot = document.getElementById('gradeCanvasReasons');
+    if(reasonsSlot) reasonsSlot.innerHTML = renderGradeReasons(gradeInfo);
     // The old small "grade disk" that used to repeat the letter a second
     // time below the blurb is gone — the ring gauge above already shows
     // grade + score together, so a second circular repeat was pure
@@ -553,6 +561,36 @@ ueInput.addEventListener('change', () => {
 
 searchBtn.addEventListener('click', runSearch);
 
+// ---------- Shareable report links ----------
+function reportQuery(houseNumber, street, borough){
+  return new URLSearchParams({a: houseNumber, s: street, b: borough}).toString();
+}
+function reportShareUrl(search){
+  return `${location.origin}${location.pathname}?${reportQuery(search.houseNumber, search.street, search.borough)}`;
+}
+// Phones get the native share sheet (Messages, WhatsApp...); desktops copy the
+// link. Both share buttons show the result, since the hero one is the visible one.
+async function shareReport(url){
+  const btns = ['heroShareBtn', 'shareReportBtn'].map(id => document.getElementById(id)).filter(Boolean);
+  const flash = text => btns.forEach(b => {
+    if(!b.dataset.label) b.dataset.label = b.innerHTML;
+    b.textContent = text;
+    clearTimeout(b._flashTimer);
+    b._flashTimer = setTimeout(() => { b.innerHTML = b.dataset.label; }, 1800);
+  });
+  const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if(touch && navigator.share){
+    try{ await navigator.share({title: document.title, url}); return; }
+    catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  try{
+    await navigator.clipboard.writeText(url);
+    flash('Link copied');
+  }catch(_){
+    window.prompt('Copy this shareable link:', url);
+  }
+}
+
 // Auto-run search from URL params. Enables shareable report links —
 // ?a=123&s=West+45+Street&b=MANHATTAN populates the form and kicks off the
 // search on load. Ignored if the borough doesn't match a valid option, so a
@@ -596,6 +634,7 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   document.getElementById('daysOnMarket').value='';
   guessBanner.classList.remove('show');
   resultsEl.classList.remove('show'); resultsEl.innerHTML='';
+  try{ history.replaceState(null, '', location.pathname); }catch(_){}
 });
 ueInput.addEventListener('keydown', e => { if(e.key==='Enter') runSearch(); });
 
@@ -694,24 +733,7 @@ resultsEl.addEventListener('click', e => {
   const shareBtn = e.target.closest('#shareReportBtn');
   if(shareBtn){
     if(!currentSearch) return;
-    const params = new URLSearchParams({
-      a: currentSearch.houseNumber,
-      s: currentSearch.street,
-      b: currentSearch.borough
-    });
-    const shareUrl = `${location.origin}${location.pathname}?${params}`;
-    // navigator.clipboard needs a user gesture — the click provides that.
-    // Falls back to a manual prompt on browsers where it's blocked (e.g.
-    // insecure http origins).
-    const showCopied = () => {
-      shareBtn.textContent = '✅ Copied!';
-      setTimeout(() => { shareBtn.textContent = '🔗 Share'; }, 1500);
-    };
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(shareUrl).then(showCopied).catch(() => window.prompt('Copy this shareable link:', shareUrl));
-    } else {
-      window.prompt('Copy this shareable link:', shareUrl);
-    }
+    shareReport(reportShareUrl(currentSearch));
     return;
   }
   const printBtn = e.target.closest('#printReportBtn');
