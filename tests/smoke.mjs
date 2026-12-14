@@ -442,7 +442,7 @@ async function testWatchlistCompareGrid(){
   window.document.querySelector('[data-tab="watchlist"]').click();
   await wait(100);
   const charts = [...window.document.querySelectorAll('.wc-chart')];
-  check('five compare charts render for two saved buildings', charts.length === 5);
+  check('six compare charts render for two saved buildings', charts.length === 6);
   const viol = charts.find(c => c.querySelector('h3').textContent === 'Open violations');
   const rows = viol ? [...viol.querySelectorAll('.wc-row')] : [];
   check('fewest open violations gets the star', rows.length === 2 && !rows[0].querySelector('.wc-best') && !!rows[1].querySelector('.wc-best'));
