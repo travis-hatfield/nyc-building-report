@@ -140,7 +140,7 @@ function renderTransitSafety(coords, subwayResult, crimeResult, crashResult, ame
         <div class="building-row" style="cursor:default;">
           <div>
             <div class="addr">${esc(s.name)}</div>
-            <div class="meta">${s.routes.map(r=>esc(r)).join(', ') || '—'}</div>
+            <div class="meta">${s.routes.map(subwayBullet).join('') || '—'}</div>
           </div>
           <span class="meta">${walkTimeLabel(s.miles)}</span>
         </div>`).join(''));
