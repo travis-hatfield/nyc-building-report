@@ -31,5 +31,10 @@ load-time error.
     npm install
     npm test
 
+## Cache busting
+index.html loads every local script and stylesheet as `file?v=<hash of the file>`.
+After changing a file under `js/` or `css/`, run `npm run versions`. `npm test` (and the
+Tests workflow on every pull request) fails while any `?v=` is stale.
+
 ## Deploy
 Merging to `main` deploys to Vercel.
