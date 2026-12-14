@@ -2223,3 +2223,10 @@
   border-left-color:var(--border); background:none; color:var(--muted); font-size:13px;
 }
 .grade-reasons-clean{ color:var(--good); font-weight:600; margin:14px 0 0; }
+  /* -------- Subway route bullets and commute estimate (commute.js) -------- */
+  .sub-bullet{
+    display:inline-flex; align-items:center; justify-content:center; width:1.45em; height:1.45em;
+    border-radius:50%; font:800 .78em/1 "Inter Tight", Inter, system-ui, sans-serif; vertical-align:-.2em; margin:0 1px;
+  }
+  .sub-arrow{ color:var(--muted); margin:0 2px; font-weight:700; }
+  .commute-chip .cc-miles b{ font-weight:800; }
