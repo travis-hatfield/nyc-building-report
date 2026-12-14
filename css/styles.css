@@ -2411,3 +2411,21 @@
     font:800 11px/1 "Inter Tight", Inter, system-ui, sans-serif; box-shadow:0 1px 3px rgba(0,0,0,.35);
   }
   .bm-cat i.bm-sq{ border-radius:2px; background:#111; }
+
+/* Renter tools: move-in cost bar and rent-to-income gauge */
+.calc-bar{ height:16px; margin:14px 0 6px; }
+.calc-gauge{ margin:18px 0 8px; }
+.calc-gauge-track{
+  position:relative; height:12px; border-radius:999px;
+  background:linear-gradient(90deg, var(--line-green) 0 50%, var(--line-yellow) 50% 66.7%, var(--line-red) 66.7% 100%);
+}
+.calc-gauge-marker{
+  position:absolute; top:50%; width:20px; height:20px; border-radius:50%; transform:translate(-50%,-50%);
+  background:var(--bg); border:4px solid var(--text);
+}
+.calc-gauge-ticks{ position:relative; height:16px; font-size:11.5px; color:var(--muted); margin-top:4px; }
+.calc-gauge-ticks span{ position:absolute; transform:translateX(-50%); }
+.calc-gauge-ticks span:first-child{ transform:none; }
+.calc-gauge-ticks span:last-child{ transform:translateX(-100%); }
+.calc-ok{ color:var(--good); }
+.calc-short{ color:var(--bad); }
