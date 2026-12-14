@@ -5,7 +5,7 @@
 // ---------- Explore a Neighborhood: rank buildings by violation history ----------
 function titleCase(s){ return String(s||'').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()); }
 function buildingRowHtml(b, tone){
-  return `<div class="building-row" data-house="${esc(b.houseNumber)}" data-street="${esc(b.street)}" data-boro="${esc(b.boro)}">
+  return `<div class="building-row" role="button" tabindex="0" data-house="${esc(b.houseNumber)}" data-street="${esc(b.street)}" data-boro="${esc(b.boro)}">
       <div>
         <div class="addr">${esc(b.houseNumber)} ${esc(titleCase(b.street))}</div>
         <div class="meta">${b.open} open violation${b.open===1?'':'s'}${b.classC?`, ${b.classC} Class C`:''} · ${b.total} total on record</div>
@@ -175,6 +175,13 @@ async function runNeighborhoodSearch(){
 }
 exploreBtn.addEventListener('click', runNeighborhoodSearch);
 document.getElementById('neighborhoodInput').addEventListener('keydown', e => { if(e.key==='Enter') runNeighborhoodSearch(); });
+// Building rows act as buttons: Enter or Space runs the check, same as a click.
+exploreResultsEl.addEventListener('keydown', e => {
+  if((e.key === 'Enter' || e.key === ' ') && e.target.matches('.building-row[role="button"]')){
+    e.preventDefault();
+    e.target.click();
+  }
+});
 exploreResultsEl.addEventListener('click', e => {
   const suggestion = e.target.closest('.nta-suggestion');
   if(suggestion){

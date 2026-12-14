@@ -390,7 +390,7 @@ function dobComplaintsCfDynamicHtml(filteredRows){
     const closed = isClosed(r.status);
     const plainCategory = DOB_COMPLAINT_CATEGORIES[r.complaint_category];
     const categoryLabel = `${r.complaint_category || '—'}${plainCategory ? ' — ' + plainCategory : ''}`;
-    return `<tr class="expandable" data-idx="${i}">
+    return `<tr class="expandable" data-idx="${i}" tabindex="0" aria-expanded="false">
         <td style="color:var(--cf-muted);">▸</td>
         <td class="cf-mono">${fmtDate(r.date_entered)}</td>
         <td><span class="cf-term" tabindex="0" data-explain="${esc(explainDobComplaint(r.complaint_category, plainCategory))}">${esc(categoryLabel)}</span></td>
