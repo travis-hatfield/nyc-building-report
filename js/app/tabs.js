@@ -16,6 +16,7 @@ function switchTab(tab){
     // are more than 6h old, so the reader sees fresh numbers instead of
     // whatever was true weeks ago when they saved it.
     autoRecheckWatchlist();
+    renderAlertsPanel();
   }
   if(tab === 'listings') renderSavedListings(); // reflect any cloud updates arrived since last time
   if(tab === 'nearby'){

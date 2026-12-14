@@ -378,6 +378,31 @@ async function testWatchlistListingScraper(){
   check('an already-typed rent is NOT overwritten by a scraped price', doc.querySelector('.cmp-rent')?.value === '3500');
 }
 
+async function testWatchlistCommute(){
+  console.log('\nWatchlist: commute column');
+  const stations = [
+    {stop_name:'96 St', daytime_routes:'1 2 3', gtfs_latitude:'40.7939', gtfs_longitude:'-73.9722', complex_id:'1'},
+    {stop_name:'Chambers St', daytime_routes:'1 2 3', gtfs_latitude:'40.7155', gtfs_longitude:'-74.0093', complex_id:'2'}
+  ];
+  const window = newApp(() => async (url) => {
+    const u = String(url);
+    if(u.includes('39hk-dx4f')) return { ok:true, status:200, json: async () => stations };
+    if(u.includes('geosearch')) return { ok:true, status:200, json: async () => ({features:[{geometry:{coordinates:[-73.9715, 40.7945]}, properties:{label:'x'}}]}) };
+    return { ok:true, status:200, json: async () => [] };
+  });
+  await wait(200);
+  window.localStorage.setItem('nycAptCommuteAnchor', JSON.stringify({address:'Chambers', displayName:'Chambers St, Manhattan', lat:40.7160, lon:-74.0090}));
+  // No lat/lon saved: the column has to geocode it first.
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([{id:'MANHATTAN|250|WEST 96 STREET', houseNumber:'250', street:'West 96 Street', borough:'MANHATTAN', openViolations:0, evictions:0, bedbugs:false, savedAt:new Date().toISOString(), checkedAt:new Date().toISOString()}]));
+  window.document.querySelector('[data-tab="watchlist"]').click();
+  await wait(200);
+  const cell = window.document.querySelector('.cmp-commute');
+  check('commute cell shows estimated minutes', /~\d+ min/.test(cell?.textContent || ''));
+  check('commute cell shows the 1 train bullet', !!cell?.querySelector('.sub-bullet'));
+  check('geocoded coords are saved on the entry', JSON.parse(window.localStorage.getItem('nycAptWatchlist'))[0].lat === 40.7945);
+  window.close();
+}
+
 async function testMultiNeighborhoodCheckboxes(){
   console.log('\nFind Listings: multi-neighborhood checkbox dropdown');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -454,6 +479,51 @@ async function testAppScriptsLoad(){
   dom.window.close();
 }
 
+async function testBuildingAlerts(){
+  console.log('\nWatchlist: building alerts turn on, send street spellings, show alerts');
+  const posts = [];
+  const token = 'a'.repeat(32);
+  const alert = {at:'2030-01-02T00:00:00Z', building:'x', label:'350 5th Avenue, Manhattan',
+    violations:[{id:'1', cls:'C', date:'2030-01-01', text:'Rodents <b>', apt:'4B'}], complaints:[{id:'9', date:'2030-01-01', apt:'', problems:['HEAT/HOT WATER: ENTIRE BUILDING']}]};
+  const window = newApp(() => async (url, opts) => {
+    const u = String(url);
+    if(u.startsWith('/api/building-alerts')){
+      if(opts && opts.method === 'POST'){
+        posts.push(JSON.parse(opts.body));
+        return { ok:true, status:200, json: async () => ({token, configured:true, emailAvailable:false, buildings:1, alerts:[]}) };
+      }
+      if(u.includes('token=')) return { ok:true, status:200, json: async () => ({configured:true, emailAvailable:false, buildings:1, alerts:[alert]}) };
+      return { ok:true, status:200, json: async () => ({configured:true, emailAvailable:false}) };
+    }
+    return { ok:true, status:200, json: async () => [] };
+  });
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([{id:'MANHATTAN|350|5 AVENUE', houseNumber:'350', street:'5th Avenue', borough:'MANHATTAN',
+    grade:null, score:null, openViolations:0, evictions:0, bedbugs:false, savedAt:new Date().toISOString(), checkedAt:new Date().toISOString()}]));
+  await wait(200);
+  const doc = window.document;
+  doc.querySelector('[data-tab="watchlist"]').click();
+  await wait(100);
+  const form = doc.getElementById('alertsOnForm');
+  check('alerts card offers "Turn on alerts"', !!form);
+  check('says email is not set up when the server has no email provider', /not set up/.test(doc.getElementById('alertsContainer').textContent));
+  form.dispatchEvent(new window.Event('submit', {bubbles:true, cancelable:true}));
+  await wait(100);
+  const b = posts[0] && posts[0].buildings[0];
+  check('turning on sends the watched building', b && b.house === '350' && b.boro === 'MANHATTAN');
+  check('sends 5, 5TH and FIFTH spellings', b && ['5 AVENUE','5TH AVENUE','FIFTH AVENUE'].every(f => b.forms.includes(f)));
+  check('device token is stored', JSON.parse(window.localStorage.getItem('nycAptAlerts') || '{}').token === token);
+  check('card shows alerts are on', !!doc.getElementById('alertsOffBtn'));
+
+  // A later visit: the server has found something new since this device last looked.
+  window.localStorage.setItem('nycAptAlerts', JSON.stringify({token, seenAt:'2030-01-01T00:00:00Z'}));
+  await window.eval('refreshAlerts()');
+  check('new alerts put a count on the Watchlist tab', doc.querySelector('[data-tab="watchlist"] .alert-dot')?.textContent === '1');
+  window.eval('renderAlertsPanel()');
+  const html = doc.getElementById('alertsContainer').innerHTML;
+  check('alert lists the violation and the complaint', html.includes('Rodents &lt;b&gt;') && html.includes('HEAT/HOT WATER'));
+  check('viewing the alerts clears the tab count', !doc.querySelector('[data-tab="watchlist"] .alert-dot'));
+}
+
 (async () => {
   await testAppScriptsLoad();
   await testAddressMatching();
@@ -462,6 +532,8 @@ async function testAppScriptsLoad(){
   await testMultiNeighborhoodCheckboxes();
   await testRetryButton();
   await testWatchlistListingScraper();
+  await testBuildingAlerts();
+  await testWatchlistCommute();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();
   await testNearbyProxyErrorMessage();

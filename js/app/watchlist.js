@@ -17,6 +17,7 @@ function persistWatchlist(list){
   if(fbUser) pushToCloud(); // pushToCloud lives in accounts.js, which loads later; safe,
                             // since fbUser is only set after sign-in, long after every
                             // app script has run.
+  if(typeof syncAlertBuildings === 'function') syncAlertBuildings(); // alerts.js, loads later
 }
 function watchlistId(houseNumber, street, borough){
   return `${borough}|${houseNumber}|${streetTokens(street).join(' ')}`;
@@ -26,6 +27,7 @@ function addToWatchlist(search){
   const id = watchlistId(search.houseNumber, search.street, search.borough);
   const latestBedbug = rowsOf('bedbugs')[0];
   const existing = loadWatchlist().find(x => x.id === id);
+  const coords = getBuildingCoords(search.resultsByKey) || (existing && existing.lat != null ? {lat: existing.lat, lon: existing.lon} : null);
   const record = {
     id, houseNumber: search.houseNumber, street: search.street, borough: search.borough,
     grade: search.gradeInfo.grade, score: search.gradeInfo.score,
@@ -35,6 +37,7 @@ function addToWatchlist(search){
     rent: existing ? existing.rent : null, // preserve any rent the user already typed in, across a recheck
     listingUrl: existing ? existing.listingUrl : null,
     scraped: existing ? existing.scraped : null, // cached /api/scrape-listing result for listingUrl, or null
+    lat: coords ? coords.lat : null, lon: coords ? coords.lon : null, // for commute times
     savedAt: new Date().toISOString()
   };
   const list = loadWatchlist();
@@ -279,6 +282,7 @@ function renderWatchlistPanel(){
     return ` <span class="cmp-delta ${tone}" data-id="${esc(item.id)}" title="Changed by ${sign}${diff} since ${esc(asOf)} — click to dismiss">${sign}${diff}</span>`;
   };
 
+  const anchor = loadCommuteAnchor();
   const rows = list.map(item => `
       <tr>
         <td class="cmp-addr">${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
@@ -290,6 +294,7 @@ function renderWatchlistPanel(){
           <input type="number" class="cmp-rent" data-id="${esc(item.id)}" min="0" placeholder="$/mo" value="${item.rent != null ? item.rent : ''}">
           ${item.rent != null && item.rent === cheapestRent && rentValues.length > 1 ? winnerBadge : ''}
         </td>
+        <td class="cmp-commute" data-id="${esc(item.id)}">${anchor ? '<span class="muted">…</span>' : '<span class="muted">Set in Renter Tools</span>'}</td>
         <td class="cmp-listing">${renderCmpListingCell(item)}</td>
         <td class="muted">${fmtDate(item.savedAt)}</td>
         <td class="cmp-actions">
@@ -304,11 +309,42 @@ function renderWatchlistPanel(){
       <p class="hint">Paste a listing URL in the "Listing" column to pull its photo/price/beds automatically where the site allows it — Monthly Rent auto-fills from the extracted price too (only if you haven't already typed one in). This is genuinely best-effort: verified directly against each site — OpenIgloo tends to return real data, but StreetEasy, Zillow, Apartments.com, and RentHop actively block automated requests (some return a "not found" page, others a blank shell with nothing to extract), so "couldn't extract" on those is the expected, common outcome, not a bug. Never guaranteed accurate — always confirm on the actual listing page.</p>
       <div class="cmp-table-wrap">
         <table class="cmp-table">
-          <thead><tr><th>Address</th><th>Grade</th><th>Open violations</th><th>Evictions</th><th>Bedbugs</th><th>Monthly rent</th><th>Listing</th><th>Saved</th><th></th></tr></thead>
+          <thead><tr><th>Address</th><th>Grade</th><th>Open violations</th><th>Evictions</th><th>Bedbugs</th><th>Monthly rent</th><th>Commute</th><th>Listing</th><th>Saved</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
     </div>`;
+  if(anchor) fillWatchlistCommutes();
+}
+
+// ---------- Commute column: estimated transit minutes to the saved commute anchor ----------
+// Entries saved before coordinates were stored (or from the Scout tab) get geocoded
+// once, one at a time, and the result is kept on the entry.
+let _commuteFillRun = 0;
+async function fillWatchlistCommutes(){
+  const run = ++_commuteFillRun;
+  const anchor = loadCommuteAnchor();
+  if(!anchor) return;
+  const stations = await loadSubwayStations().catch(() => []);
+  for(const item of loadWatchlist()){
+    if(run !== _commuteFillRun) return; // a newer render took over
+    let coords = item.lat != null ? {lat: item.lat, lon: item.lon} : null;
+    if(!coords){
+      try{
+        const hit = await geocodeAddress(`${item.houseNumber} ${item.street}, ${BORO_NAMES[item.borough] || item.borough}, NY`);
+        coords = {lat: hit.lat, lon: hit.lon};
+        const fresh = loadWatchlist();
+        const f = fresh.find(x => x.id === item.id);
+        if(f){ f.lat = coords.lat; f.lon = coords.lon; persistWatchlist(fresh); }
+      }catch(_){ /* leave the cell as unknown */ }
+    }
+    const cell = watchlistContainer.querySelector(`.cmp-commute[data-id="${CSS.escape(item.id)}"]`);
+    if(!cell) continue;
+    if(!coords){ cell.innerHTML = '<span class="muted">Unknown</span>'; continue; }
+    const est = estimateCommute(coords, anchor, stations);
+    cell.dataset.minutes = est.minutes;
+    cell.innerHTML = `<a href="${esc(commuteDirectionsUrl(coords, anchor))}" target="_blank" rel="noopener" title="Estimate to ${esc(commuteAnchorLabel(anchor))}. Opens Google Maps.">${commuteSummaryHtml(est)}</a>`;
+  }
 }
 
 function renderCmpListingCell(item){
