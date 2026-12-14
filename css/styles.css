@@ -2350,6 +2350,21 @@
 .scout-deal.high{ background:color-mix(in srgb, var(--line-orange) 16%, transparent); color:var(--warn); }
 .scout-deal.even{ background:var(--panel2); color:var(--muted); }
 
+/* Report: neighborhood comparison under the grade */
+.peer-compare{ max-width:520px; margin:18px auto 0; text-align:left; }
+.peer-title{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
+.peer-strip{
+  position:relative; height:14px; border-radius:999px;
+  background:linear-gradient(90deg, var(--line-green), var(--line-yellow) 50%, var(--line-orange) 75%, var(--line-red));
+}
+.peer-marker{
+  position:absolute; top:50%; width:22px; height:22px; border-radius:50%; transform:translate(-50%, -50%);
+  background:var(--bg); border:4px solid var(--text); box-shadow:0 1px 3px rgba(0,0,0,.3);
+}
+.peer-ends{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:6px; }
+.peer-verdict{ font-size:14px; margin:8px 0 0; }
+.peer-compare.good .peer-verdict b:last-of-type{ color:var(--good); }
+
 /* Skip link: off screen until a keyboard user tabs to it. */
 .skip-link{
   position:absolute; left:12px; top:-60px; z-index:1000; padding:10px 16px; border-radius:999px;
