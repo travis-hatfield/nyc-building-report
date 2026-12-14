@@ -89,6 +89,16 @@ async function renderBlockMap(coords){
   const hidden = new Set();
   side.innerHTML = renderBlockSide(spots, counts, rows.length, buildings);
   side.addEventListener('click', e => {
+    const hot = e.target.closest('.bm-hot-btn');
+    if(hot){
+      const m = spotMarkers.get(hot.dataset.spot);
+      if(m && blockMapInstance){
+        blockMapInstance.setView(m.getLatLng(), Math.max(blockMapInstance.getZoom(), 18));
+        m.openPopup();
+        document.getElementById('blockMap')?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      }
+      return;
+    }
     const btn = e.target.closest('.bm-cat');
     if(!btn) return;
     const k = btn.dataset.cat;
@@ -99,6 +109,7 @@ async function renderBlockMap(coords){
   });
 
   let L, layer;
+  const spotMarkers = new Map(); // spot index -> circle marker, for the hotspot list
   try{ L = await loadLeaflet(); }
   catch(_){ document.getElementById('blockMap').innerHTML = '<p class="empty">The map could not load. The list beside it still has every hotspot.</p>'; return; }
   const el = document.getElementById('blockMap');
@@ -120,7 +131,8 @@ async function renderBlockMap(coords){
     if(!blockMapInstance) return;
     if(layer) layer.remove();
     layer = L.layerGroup();
-    spots.forEach(s => {
+    spotMarkers.clear();
+    spots.forEach((s, si) => {
       const shown = Object.entries(s.byCat).filter(([k]) => !hidden.has(k));
       const n = shown.reduce((t, [, v]) => t + v, 0);
       if(!n) return;
@@ -128,10 +140,11 @@ async function renderBlockMap(coords){
       const color = BLOCK_CATS.find(c => c.key === top).color;
       const types = Object.entries(s.types).sort((a, b) => b[1] - a[1]).slice(0, 5)
         .map(([t, v]) => `<li>${esc(t)}: <b>${v}</b></li>`).join('');
-      L.circleMarker([s.lat, s.lon], {
+      const marker = L.circleMarker([s.lat, s.lon], {
         radius: 4 + 14 * Math.sqrt(n / maxTotal), color: '#fff', weight: 1.5,
         fillColor: color, fillOpacity: 0.85
       }).bindPopup(`<b>${esc(s.address)}</b><br>${n} call${n === 1 ? '' : 's'} in 12 months<ul class="bm-pop">${types}</ul>`).addTo(layer);
+      spotMarkers.set(String(si), marker);
     });
     if(!hidden.has('hpd')){
       const maxN = Math.max(1, ...buildings.map(b => b.n));
@@ -165,9 +178,9 @@ function renderBlockSide(spots, counts, total, buildings){
         <span class="bm-cat-bar"><span style="width:${(counts[c.key] / max * 100).toFixed(1)}%;background:${c.color}"></span></span>
         <b>${counts[c.key]}</b>
       </button>`).join('');
-  const hot = spots.slice(0, 5).map(s => {
+  const hot = spots.slice(0, 5).map((s, si) => {
     const c = BLOCK_CATS.find(x => x.key === s.top);
-    return `<li><i style="background:${c.color}"></i><span>${esc(s.address)}</span><b>${s.total}</b></li>`;
+    return `<li><button type="button" class="bm-hot-btn" data-spot="${si}" title="Show on the map"><i style="background:${c.color}"></i><span>${esc(s.address)}</span><b>${s.total}</b></button></li>`;
   }).join('');
   const capped = total >= BLOCK_MAP_LIMIT ? ` Showing the first ${BLOCK_MAP_LIMIT.toLocaleString('en-US')}.` : '';
   return `
@@ -176,5 +189,5 @@ function renderBlockSide(spots, counts, total, buildings){
     ${hpd}
     <h3 class="bm-h">311 hotspots</h3>
     <ol class="bm-hot">${hot}</ol>
-    <p class="hint" style="margin:8px 0 0;">Tap a category to hide it. Bigger dots got more calls; black squares show each building's open HPD violations. Sources: <a href="https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9" target="_blank" rel="noopener">NYC 311 ↗</a>, <a href="https://data.cityofnewyork.us/Housing-Development/Housing-Maintenance-Code-Violations/wvxf-dwi5" target="_blank" rel="noopener">HPD violations ↗</a></p>`;
+    <p class="hint" style="margin:8px 0 0;">Tap a category to hide it, or a hotspot to find it. Bigger dots got more calls; black squares show each building's open HPD violations. Sources: <a href="https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9" target="_blank" rel="noopener">NYC 311 ↗</a>, <a href="https://data.cityofnewyork.us/Housing-Development/Housing-Maintenance-Code-Violations/wvxf-dwi5" target="_blank" rel="noopener">HPD violations ↗</a></p>`;
 }

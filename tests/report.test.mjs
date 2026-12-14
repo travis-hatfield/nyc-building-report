@@ -200,7 +200,26 @@ async function testSocrataRetry(){
   window.close();
 }
 
+async function testMoveInCalculator(){
+  console.log('\nMove-in calculator');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const doc = window.document;
+  doc.getElementById('calcRent').value = '3200';
+  doc.getElementById('calcIncome').value = '110000';
+  doc.getElementById('calcBrokerFeeType').value = 'percent';
+  doc.getElementById('calcBrokerFeeValue').value = '15';
+  doc.getElementById('calcRunBtn').click();
+  const out = doc.getElementById('calcResult').innerHTML;
+  check('shows the cost bar with a broker share', out.includes('calc-bar') && out.includes('Broker fee <b>47%</b>'));
+  check('tiny shares read as <1%', out.includes('Application <b>&lt;1%</b>'));
+  check('40x rule says how far short', out.includes('$128,000') && out.includes('short $18,000'));
+  check('a broker fee brings up the FARE Act', out.includes('FARE Act'));
+  window.close();
+}
+
 (async () => {
+  await testMoveInCalculator();
   await testSocrataRetry();
   await testPeerStats();
   await testScoutTypicalRent();
