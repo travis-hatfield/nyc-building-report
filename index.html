@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=commute1">
+<link rel="stylesheet" href="/css/styles.css?v=alerts1">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -36,8 +36,9 @@
 <script src="/js/app/scores.js?v=2" defer></script>
 <script src="/js/app/search.js?v=3" defer></script>
 <script src="/js/app/commute.js?v=1" defer></script>
-<script src="/js/app/tabs.js?v=1" defer></script>
-<script src="/js/app/watchlist.js?v=2" defer></script>
+<script src="/js/app/tabs.js?v=2" defer></script>
+<script src="/js/app/watchlist.js?v=3" defer></script>
+<script src="/js/app/alerts.js?v=1" defer></script>
 <script src="/js/app/renter-tools.js?v=2" defer></script>
 <script src="/js/app/listings.js?v=1" defer></script>
 <script src="/js/app/nearby.js?v=1" defer></script>
@@ -328,6 +329,7 @@
 
   <div id="tab-watchlist" class="tab-panel">
     <div id="watchlistContainer"></div>
+    <div id="alertsContainer"></div>
   </div>
 
   <div id="tab-listings" class="tab-panel">

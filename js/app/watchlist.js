@@ -17,6 +17,7 @@ function persistWatchlist(list){
   if(fbUser) pushToCloud(); // pushToCloud lives in accounts.js, which loads later; safe,
                             // since fbUser is only set after sign-in, long after every
                             // app script has run.
+  if(typeof syncAlertBuildings === 'function') syncAlertBuildings(); // alerts.js, loads later
 }
 function watchlistId(houseNumber, street, borough){
   return `${borough}|${houseNumber}|${streetTokens(street).join(' ')}`;

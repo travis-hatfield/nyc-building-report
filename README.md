@@ -14,7 +14,7 @@ listings from a daily apartment scout. Live at https://nyc-building-report.verce
 | `js/planner*.js` | Layout planner |
 | `api/` | Vercel serverless functions |
 | `tests/` | Node test scripts |
-| `.github/workflows/watch.yml` | Scheduled page watcher |
+| `.github/workflows/watch.yml` | Scheduled page watcher and building alerts |
 
 ## How js/app/ loads
 The files in `js/app/` are plain scripts, not modules. They share one global scope, so a
@@ -30,6 +30,12 @@ load-time error.
 ## Test
     npm install
     npm test
+
+## Building alerts
+`api/building-alerts.js` checks Watchlist buildings for new HPD violations and complaints about
+every 6 hours (pinged by the watch workflow) and shows them in the Watchlist tab. It needs the
+same Upstash Redis variables as the affordable feed. Email is optional: set `RESEND_API_KEY` and
+`ALERT_FROM_EMAIL` (a sender on a domain verified in Resend) to email confirmed addresses.
 
 ## Deploy
 Merging to `main` deploys to Vercel.

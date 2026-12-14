@@ -2230,3 +2230,18 @@
   }
   .sub-arrow{ color:var(--muted); margin:0 2px; font-weight:700; }
   .commute-chip .cc-miles b{ font-weight:800; }
+
+/* Building alerts (js/app/alerts.js) */
+#alertsContainer .card{ margin-top:18px; }
+.alerts-form{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+.alerts-form input[type=email]{ flex:1 1 220px; max-width:320px; }
+.alerts-status:empty{ display:none; }
+.alert-list{ display:grid; gap:10px; margin:8px 0; }
+.alert-item{ border-left:4px solid var(--line-orange, #ff6319); padding:6px 0 6px 12px; }
+.alert-item ul{ margin:6px 0 0; padding-left:0; list-style:none; display:grid; gap:4px; font-size:0.9rem; }
+.alert-cls{ display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 4px; border-radius:999px; font-size:0.72rem; font-weight:800; color:#fff; background:#808183; margin-right:6px; }
+.alert-cls.cls-C{ background:var(--line-red, #ee352e); }
+.alert-cls.cls-B{ background:var(--line-orange, #ff6319); }
+.alert-cls.cls-A{ background:var(--line-yellow, #fccc0a); color:#111; }
+.alert-cls.cls-cmp{ background:var(--line-blue, #0039a6); }
+.alert-dot{ display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; margin-left:6px; border-radius:999px; background:var(--line-red, #ee352e); color:#fff; font-size:0.68rem; font-weight:800; }
