@@ -2,6 +2,9 @@
   "functions": {
     "api/watch.js": {
       "maxDuration": 60
+    },
+    "api/building-alerts.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

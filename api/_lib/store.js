@@ -21,4 +21,6 @@ async function mgetJson(keys) {
   return (await cmd(['MGET', ...keys])).map((v) => (v ? JSON.parse(v) : null));
 }
 
-module.exports = { configured, getJson, setJson, mgetJson };
+async function del(key) { await cmd(['DEL', key]); }
+
+module.exports = { configured, cmd, getJson, setJson, mgetJson, del };

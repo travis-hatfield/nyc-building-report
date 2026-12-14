@@ -1,6 +1,6 @@
 # Pings /api/watch every 30 minutes (free alternative to Vercel Cron, which is daily-only on Hobby).
 # Repo secrets needed: WATCH_URL (e.g. https://your-site.vercel.app/api/watch) and WATCH_SECRET.
-name: Watch affordable listings
+name: Watch affordable listings and buildings
 on:
   schedule:
     - cron: '*/30 * * * *'
@@ -10,3 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: 'curl -fsS --max-time 90 -H "x-watch-secret: ${{ secrets.WATCH_SECRET }}" "${{ secrets.WATCH_URL }}"'
+      # Watched-building alerts (api/building-alerts.js), on the same schedule. Runs even if the step above failed.
+      - if: always()
+        env:
+          WATCH_URL: ${{ secrets.WATCH_URL }}
+        run: 'curl -fsS --max-time 90 -H "x-watch-secret: ${{ secrets.WATCH_SECRET }}" "${WATCH_URL%/watch}/building-alerts?run=1"'
