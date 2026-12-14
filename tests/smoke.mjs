@@ -403,6 +403,28 @@ async function testWatchlistCommute(){
   window.close();
 }
 
+async function testWatchlistCompareGrid(){
+  console.log('\nWatchlist: compare charts');
+  const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
+  await wait(200);
+  const base = {borough:'MANHATTAN', evictions:0, bedbugs:false, savedAt:new Date().toISOString(), checkedAt:new Date().toISOString()};
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([
+    {...base, id:'a', houseNumber:'1', street:'Main Street', openViolations:12, complaints:30, rent:3000},
+    {...base, id:'b', houseNumber:'2', street:'Main Street', openViolations:3, rent:2500}
+  ]));
+  window.document.querySelector('[data-tab="watchlist"]').click();
+  await wait(100);
+  const charts = [...window.document.querySelectorAll('.wc-chart')];
+  check('five compare charts render for two saved buildings', charts.length === 5);
+  const viol = charts.find(c => c.querySelector('h3').textContent === 'Open violations');
+  const rows = viol ? [...viol.querySelectorAll('.wc-row')] : [];
+  check('fewest open violations gets the star', rows.length === 2 && !rows[0].querySelector('.wc-best') && !!rows[1].querySelector('.wc-best'));
+  check('the larger value draws the full-width bar', parseFloat(rows[0]?.querySelector('.wc-bar')?.style.width) === 100);
+  const compl = charts.find(c => c.querySelector('h3').textContent.startsWith('HPD complaints'));
+  check('a missing complaint count shows a dash and a hint', compl?.querySelectorAll('.wc-bar').length === 1 && !!compl.querySelector('.wc-note'));
+  window.close();
+}
+
 async function testMultiNeighborhoodCheckboxes(){
   console.log('\nFind Listings: multi-neighborhood checkbox dropdown');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -561,6 +583,7 @@ async function testTabKeyboardNavigation(){
   await testWatchlistListingScraper();
   await testBuildingAlerts();
   await testWatchlistCommute();
+  await testWatchlistCompareGrid();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();
   await testNearbyProxyErrorMessage();
