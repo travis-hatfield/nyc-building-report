@@ -2434,3 +2434,6 @@
   .bm-hot-btn:focus-visible{ outline:2px solid var(--text); }
   .bm-hot-btn i{ width:10px; height:10px; border-radius:50%; }
   .bm-hot-btn span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* Inline form errors (formError in core.js), in place of alert() pop-ups. */
+.form-error{ color:var(--bad); font-size:13px; font-weight:600; margin-top:6px; }
+[aria-invalid="true"]{ border-color:var(--bad) !important; }

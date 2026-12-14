@@ -852,6 +852,31 @@ async function testAddressAutocompleteAria(){
   window.close();
 }
 
+async function testInlineFormErrors(){
+  console.log('\nForms: inline errors instead of alert() pop-ups');
+  const window = newApp(() => async () => json([]));
+  let alerts = 0;
+  window.alert = () => { alerts++; };
+  await wait(100);
+  const doc = window.document;
+  doc.getElementById('houseNumber').value = '';
+  doc.getElementById('streetName').value = 'West 96 Street';
+  doc.getElementById('searchBtn').click();
+  const house = doc.getElementById('houseNumber');
+  check('a missing house number shows an inline error, not a pop-up', alerts === 0
+    && doc.getElementById('houseNumber-error')?.getAttribute('role') === 'alert');
+  check('the field is marked invalid, described by the error and focused', house.getAttribute('aria-invalid') === 'true'
+    && house.getAttribute('aria-describedby') === 'houseNumber-error' && doc.activeElement === house);
+  house.value = '250';
+  house.dispatchEvent(new window.Event('input'));
+  check('typing clears the error', !doc.getElementById('houseNumber-error') && !house.hasAttribute('aria-invalid'));
+  doc.querySelector('[data-tab="explore"]').click();
+  doc.getElementById('neighborhoodInput').value = '';
+  doc.getElementById('exploreBtn').click();
+  check('Explore shows the same inline error', alerts === 0 && !!doc.getElementById('neighborhoodInput-error'));
+  window.close();
+}
+
 (async () => {
   await testAppScriptsLoad();
   await testAddressMatching();
@@ -875,6 +900,7 @@ async function testAddressAutocompleteAria(){
   await testWatchlistRecheckAndRemove();
   await testDeepLinkToLazyTab();
   await testAddressAutocompleteAria();
+  await testInlineFormErrors();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -115,3 +115,32 @@ function calculateGrade(violations){
   if(score <= 40) return 'D';
   return 'F';
 }
+
+// Inline form error in place of a blocking alert(): marks the field invalid,
+// shows the message under it (role="alert", so screen readers read it), and
+// focuses it. Cleared as soon as the field changes.
+function formError(input, message){
+  if(!input){ alert(message); return; }
+  const id = `${input.id}-error`;
+  let msg = document.getElementById(id);
+  if(!msg){
+    msg = document.createElement('div');
+    msg.id = id;
+    msg.className = 'form-error';
+    msg.setAttribute('role', 'alert');
+    // Inside the field's own box, so it doesn't become a new cell of the form grid.
+    const field = input.closest('.field');
+    if(field) field.appendChild(msg); else input.insertAdjacentElement('afterend', msg);
+  }
+  msg.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', id);
+  input.focus();
+  const clear = () => {
+    msg.remove();
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  };
+  input.addEventListener('input', clear, {once:true});
+  input.addEventListener('change', clear, {once:true});
+}

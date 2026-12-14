@@ -15,11 +15,11 @@ async function runSearch(){
   const daysOnMarket = document.getElementById('daysOnMarket').value.trim();
 
   if(!houseNumber || !streetRaw){
-    alert('Please enter both a house number and a street name.');
+    formError(document.getElementById(houseNumber ? 'streetName' : 'houseNumber'), 'Enter both a house number and a street name.');
     return;
   }
   if(!borough){
-    alert('Please select a borough — the public datasets are borough-specific.');
+    formError(document.getElementById('borough'), 'Pick a borough. The city datasets are split by borough.');
     return;
   }
 
