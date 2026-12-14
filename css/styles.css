@@ -2437,3 +2437,4 @@
 /* Inline form errors (formError in core.js), in place of alert() pop-ups. */
 .form-error{ color:var(--bad); font-size:13px; font-weight:600; margin-top:6px; }
 [aria-invalid="true"]{ border-color:var(--bad) !important; }
+.recent-example small{ font-weight:400; }
