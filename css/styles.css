@@ -2364,6 +2364,16 @@
 .peer-ends{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:6px; }
 .peer-verdict{ font-size:14px; margin:8px 0 0; }
 .peer-compare.good .peer-verdict b:last-of-type{ color:var(--good); }
+  /* -------- Watchlist map (watchlist.js) -------- */
+  .wl-map{ height:340px; border-radius:8px; border:1px solid var(--border); background:var(--panel2); margin:0 0 26px; z-index:0; }
+  .wl-pin{ display:grid; place-items:center; }
+  .wl-pin span{
+    display:grid; place-items:center; width:30px; height:30px; border-radius:50%; border:2px solid #fff;
+    font:800 14px/1 "Inter Tight", Inter, system-ui, sans-serif; box-shadow:0 1px 4px rgba(0,0,0,.4);
+  }
+  .wc-row .wc-dot{ width:18px; height:18px; display:grid; place-items:center; font:800 10px/1 "Inter Tight", Inter, system-ui, sans-serif; }
+  .wc-row{ grid-template-columns:18px minmax(0, 8.5em) minmax(0,1fr) auto; }
+  .cmp-num{ display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font:800 11px/1 "Inter Tight", Inter, system-ui, sans-serif; margin-right:6px; vertical-align:1px; }
 
 /* Skip link: off screen until a keyboard user tabs to it. */
 .skip-link{

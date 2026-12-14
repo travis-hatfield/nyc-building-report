@@ -428,6 +428,7 @@ async function testWatchlistCompareGrid(){
   check('fewest open violations gets the star', rows.length === 2 && !rows[0].querySelector('.wc-best') && !!rows[1].querySelector('.wc-best'));
   check('the larger value draws the full-width bar', parseFloat(rows[0]?.querySelector('.wc-bar')?.style.width) === 100);
   const compl = charts.find(c => c.querySelector('h3').textContent.startsWith('HPD complaints'));
+  check('table rows carry the same numbered color badge as the charts', [...window.document.querySelectorAll('.cmp-table .cmp-num')].map(e => e.textContent).join(',') === '1,2');
   check('a missing complaint count shows a dash and a hint', compl?.querySelectorAll('.wc-bar').length === 1 && !!compl.querySelector('.wc-note'));
   window.close();
 }
