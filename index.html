@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=subway3">
+<link rel="stylesheet" href="/css/styles.css?v=commute1">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -35,9 +35,10 @@
 <script src="/js/app/enrich.js?v=1" defer></script>
 <script src="/js/app/scores.js?v=2" defer></script>
 <script src="/js/app/search.js?v=3" defer></script>
+<script src="/js/app/commute.js?v=1" defer></script>
 <script src="/js/app/tabs.js?v=1" defer></script>
-<script src="/js/app/watchlist.js?v=1" defer></script>
-<script src="/js/app/renter-tools.js?v=1" defer></script>
+<script src="/js/app/watchlist.js?v=2" defer></script>
+<script src="/js/app/renter-tools.js?v=2" defer></script>
 <script src="/js/app/listings.js?v=1" defer></script>
 <script src="/js/app/nearby.js?v=1" defer></script>
 <script src="/js/app/affordable.js?v=1" defer></script>
@@ -503,7 +504,7 @@
   <div id="tab-tools" class="tab-panel">
     <div class="card">
       <div class="section-title"><h2>My Commute Anchor</h2></div>
-      <p class="hint">Save one work/school address here. Every building report will show how far it is and offer one-click Google Maps transit directions from that building to here. Synced to your account when signed in.</p>
+      <p class="hint">Save one work/school address here. Every building report and your Watchlist will show an estimated transit time from that building to here, with one-click Google Maps directions. Synced to your account when signed in.</p>
       <div id="commuteCurrent" class="commute-current"></div>
       <div class="row" style="margin-top:12px;">
         <div class="field">
