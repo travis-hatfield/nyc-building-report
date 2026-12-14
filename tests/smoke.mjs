@@ -42,14 +42,21 @@ function check(name, cond){
 }
 function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
 
-function newApp(fetchImpl){
-  const dom = new JSDOM(html, {
+// The same page plus scripts outside js/app/ (e.g. js/scout.js), for tests of those tabs.
+function htmlWith(files){
+  const extra = files.map(f => `<script>${readFileSync(join(__dirname, '..', f), 'utf8').replace(/<\/script/gi, '<\\/script')}</script>`).join('\n');
+  return html.replace('</body>', () => `${extra}</body>`);
+}
+
+function newApp(fetchImpl, {scripts = [], beforeParse} = {}){
+  const dom = new JSDOM(scripts.length ? htmlWith(scripts) : html, {
     url: 'http://localhost/index.html',
     runScripts: 'dangerously',
     resources: undefined,
     pretendToBeVisual: true,
     beforeParse(window){
       window.fetch = fetchImpl(window);
+      if(beforeParse) beforeParse(window);
       window.matchMedia = window.matchMedia || (() => ({
         matches:false, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}
       }));
@@ -573,6 +580,175 @@ async function testTabKeyboardNavigation(){
   window.close();
 }
 
+// Decoded request URL, so tests can match Socrata params like $group=nta.
+const decoded = url => decodeURIComponent(String(url)).replace(/\+/g, ' ');
+const json = body => ({ ok:true, status:200, json: async () => body });
+async function until(cond, ms = 3000){
+  for(let t = 0; t < ms; t += 25){ if(cond()) return true; await wait(25); }
+  return false;
+}
+
+async function testScoutFlow(){
+  console.log('\nScout: listings, filters, summaries, save and report');
+  const listings = [
+    {address:'2645 Broadway', unit:'3SW', neighborhood:'Upper West Side', beds:'1BR', price:3095, netEffective:2997, cats:'Yes', washerDryer:'', score:0.6, dateFound:'Dec 13, 2026', link:'https://streeteasy.com/building/x/3sw', daysOnMarket:5},
+    {address:'65 West 106th Street', unit:'2', neighborhood:'Manhattan Valley', beds:'2BR', price:3800, cats:'', washerDryer:'Yes', score:0.9, dateFound:'Dec 13, 2026', link:null},
+    {address:'Corner lot', neighborhood:'Harlem', beds:'Studio', price:2100, score:0.1, dateFound:'Dec 13, 2026'}
+  ];
+  let scoutCalls = 0;
+  const window = newApp(() => async (url) => {
+    const u = decoded(url);
+    if(u.startsWith('/api/scout')){ scoutCalls++; return json(listings); }
+    if(u.includes('wvxf-dwi5') && u.includes('$group=class')) return json([{class:'C', n:'2'}, {class:'B', n:'1'}]);
+    if(u.includes('ygpa-z7cr') && u.includes('count(distinct')) return json([{n:'4'}]);
+    return json([]);
+  }, {
+    scripts: ['js/scout.js'],
+    beforeParse(w){
+      w.scrollTo = () => {}; // runReport scrolls to the top; jsdom only logs "not implemented"
+      // jsdom has no IntersectionObserver: report every card as visible at once.
+      w.IntersectionObserver = class { constructor(cb){ this.cb = cb; } observe(el){ this.cb([{isIntersecting:true, target:el}]); } unobserve(){} disconnect(){} };
+    }
+  });
+  await wait(100);
+  const doc = window.document;
+  check('Scout does not load before its tab is opened', scoutCalls === 0);
+  doc.querySelector('[data-tab="scout"]').click();
+  await until(() => doc.querySelectorAll('#scoutList .aff-project').length === 3);
+  const names = () => [...doc.querySelectorAll('#scoutList .ap-name')].map(n => n.textContent);
+  check('all three listings render, best score first', names().length === 3 && names()[0].startsWith('65 West 106th Street'));
+  check('count line says how many and from when', doc.getElementById('scoutCount').textContent === '3 of 3 listings from Dec 13, 2026');
+  check('neighborhood filter is filled from the listings', doc.querySelectorAll('#scoutHood option').length === 4);
+  check('net effective rent is shown next to the asking rent', doc.querySelector('#scoutList').textContent.includes('net $2,997'));
+  check('a listing without a street number gets no report or save button',
+    ![...doc.querySelectorAll('#scoutList .aff-project')].find(c => c.textContent.includes('Corner lot')).querySelector('button'));
+
+  await until(() => doc.querySelector('.scout-summary')?.textContent.includes('open violation'));
+  check('building summary shows open violations, hazardous ones and complaints',
+    doc.querySelector('.scout-summary').textContent === '3 open violations (2 hazardous) · 4 complaints in the past year');
+
+  doc.getElementById('scoutCats').checked = true;
+  doc.getElementById('scoutCats').dispatchEvent(new window.Event('change'));
+  check('Cats OK filter keeps only cat-friendly listings', names().length === 1 && names()[0].startsWith('2645 Broadway'));
+  doc.getElementById('scoutCats').checked = false;
+  doc.getElementById('scoutCats').dispatchEvent(new window.Event('change'));
+  doc.getElementById('scoutMax').value = '3000';
+  doc.getElementById('scoutMax').dispatchEvent(new window.Event('input'));
+  check('max rent filters on net effective rent', names().length === 2 && !names().some(n => n.startsWith('65 West')));
+  doc.getElementById('scoutMax').value = '1000';
+  doc.getElementById('scoutMax').dispatchEvent(new window.Event('input'));
+  check('no matches shows a plain message', doc.getElementById('scoutList').textContent.includes('No listings match these filters.'));
+  doc.getElementById('scoutMax').value = '';
+  doc.getElementById('scoutMax').dispatchEvent(new window.Event('input'));
+
+  const saveBtn = [...doc.querySelectorAll('.scout-save')].find(b => b.dataset.house === '2645');
+  saveBtn.click();
+  await until(() => [...doc.querySelectorAll('.scout-save')].find(b => b.dataset.house === '2645')?.textContent === '✓ In Watchlist');
+  const saved = JSON.parse(window.localStorage.getItem('nycAptWatchlist') || '[]');
+  check('Save to Watchlist stores the building with rent and listing link',
+    saved.length === 1 && saved[0].houseNumber === '2645' && saved[0].rent === 3095 && saved[0].listingUrl === listings[0].link);
+  check('the saved card switches to "In Watchlist" and is disabled',
+    [...doc.querySelectorAll('.scout-save')].find(b => b.dataset.house === '2645').disabled);
+  check('Watchlist tab count goes up', doc.getElementById('watchlistCount').textContent === '(1)');
+
+  doc.querySelector('.scout-report[data-house="65"]').click();
+  check('Building report opens the Check tab', doc.getElementById('tab-check').classList.contains('active'));
+  check('and fills the address form', doc.getElementById('houseNumber').value === '65'
+    && doc.getElementById('streetName').value === 'West 106th Street' && doc.getElementById('borough').value === 'MANHATTAN');
+  window.close();
+
+  // A sheet that is not shared publicly makes /api/scout fail.
+  const broken = newApp(() => async (url) => String(url).startsWith('/api/scout') ? {ok:false, status:500, json: async () => ({})} : json([]),
+    {scripts: ['js/scout.js'], beforeParse(w){ w.IntersectionObserver = class { observe(){} unobserve(){} disconnect(){} }; }});
+  await wait(100);
+  broken.document.querySelector('[data-tab="scout"]').click();
+  await until(() => broken.document.querySelector('#scoutList .err'));
+  check('an unavailable sheet shows how to fix it', broken.document.querySelector('#scoutList .err')?.textContent.includes('Anyone with the link can view'));
+  broken.close();
+}
+
+async function testExploreFlow(){
+  console.log('\nExplore a Neighborhood: match, rank and open a building');
+  const queries = [];
+  const window = newApp(() => async (url) => {
+    const u = decoded(url);
+    if(!u.includes('wvxf-dwi5')) return json([]);
+    queries.push(u);
+    if(u.includes('$group=nta')) return json([{nta:"Hell's Kitchen"}, {nta:'Upper West Side'}, {nta:'Harlem (South)'}]);
+    if(u.includes('as classc')) return json([{housenumber:'500', streetname:'WEST 52 STREET', classc:'3'}]);
+    if(u.includes('as open')) return json([{housenumber:'500', streetname:'WEST 52 STREET', open:'7'}, {housenumber:'410', streetname:'WEST 46 STREET', open:'1'}]);
+    if(u.includes('as total')) return json([
+      {housenumber:'500', streetname:'WEST 52 STREET', total:'40'},
+      {housenumber:'410', streetname:'WEST 46 STREET', total:'6'},
+      {housenumber:'301', streetname:'WEST 48 STREET', total:'2'}
+    ]);
+    return json([]);
+  });
+  await wait(100);
+  const doc = window.document;
+  doc.querySelector('[data-tab="explore"]').click();
+  doc.getElementById('neighborhoodBorough').value = 'MANHATTAN';
+
+  doc.getElementById('neighborhoodInput').value = 'Gramercy';
+  doc.getElementById('exploreBtn').click();
+  await until(() => doc.querySelector('.nta-suggestion'));
+  check('an unknown name lists the borough\'s official neighborhoods', doc.querySelectorAll('.nta-suggestion').length === 3);
+
+  doc.getElementById('neighborhoodInput').value = 'clinton'; // nickname for Hell's Kitchen
+  doc.getElementById('exploreBtn').click();
+  await until(() => doc.querySelector('.neighborhood-cols'));
+  check('a nickname resolves to the official name', doc.getElementById('exploreResults').textContent.includes("Hell's Kitchen"));
+  check('rankings query with an exact nta match, not a LIKE scan', queries.some(q => q.includes("nta='Hell''s Kitchen'")) && !queries.some(q => /like/i.test(q)));
+  const cols = doc.querySelectorAll('.neighborhood-cols > div');
+  const addrs = col => [...col.querySelectorAll('.building-row .addr')].map(a => a.textContent);
+  check('best records list puts the building with no open violations first', addrs(cols[0])[0] === '301 West 48 Street');
+  check('most serious list puts Class C violations first', addrs(cols[1])[0] === '500 West 52 Street' && addrs(cols[1]).length === 2);
+  check('building count is shown', doc.getElementById('exploreResults').textContent.includes('3 buildings with a violation on record'));
+  check('search button is re-enabled', !doc.getElementById('exploreBtn').disabled);
+
+  const row = cols[1].querySelector('.building-row');
+  row.focus();
+  row.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  check('Enter on a building row opens it in Check an Address', doc.getElementById('tab-check').classList.contains('active'));
+  check('with the address filled in', doc.getElementById('houseNumber').value === '500' && doc.getElementById('streetName').value === 'West 52 Street');
+  window.close();
+}
+
+async function testWatchlistRecheckAndRemove(){
+  console.log('\nWatchlist: stale entries are rechecked, deltas shown and dismissed, rows removed');
+  const old = new Date(Date.now() - 7 * 3600 * 1000).toISOString();
+  const entry = (house, street, open) => ({id:`MANHATTAN|${house}|${street.toUpperCase()}`, houseNumber:house, street, borough:'MANHATTAN', grade:'B', score:80,
+    openViolations:open, evictions:0, bedbugs:false, savedAt:old, checkedAt:old});
+  const window = newApp(() => async (url) => {
+    const u = decoded(url);
+    // Every building now has two open violations.
+    if(u.includes('wvxf-dwi5')) return json([{violationstatus:'Open', class:'B'}, {violationstatus:'Open', class:'C'}]);
+    return json([]);
+  });
+  await wait(100);
+  window.localStorage.setItem('nycAptWatchlist', JSON.stringify([entry('250', 'West 96 Street', 0), entry('10', 'West 15 Street', 2)]));
+  const doc = window.document;
+  doc.querySelector('[data-tab="watchlist"]').click();
+  check('saved buildings are listed', doc.querySelectorAll('#watchlistContainer tbody tr').length === 2);
+  await until(() => doc.querySelector('.cmp-delta'));
+  const deltas = [...doc.querySelectorAll('.cmp-delta')];
+  check('a building with new violations gets a +2 badge', deltas.length === 1 && deltas[0].textContent.trim() === '+2');
+  const list = JSON.parse(window.localStorage.getItem('nycAptWatchlist'));
+  check('fresh counts and check time are saved', list[0].openViolations === 2 && list[0].checkedAt !== old && list[0].prevSnapshot.openViolations === 0);
+  check('an unchanged building keeps no snapshot', !list[1].prevSnapshot);
+
+  deltas[0].click();
+  await wait(20);
+  check('clicking the badge dismisses it', !doc.querySelector('.cmp-delta'));
+
+  doc.querySelector('.remove-btn[data-id="MANHATTAN|250|WEST 96 STREET"]').click();
+  await wait(20);
+  check('remove drops the row', doc.querySelectorAll('#watchlistContainer tbody tr').length === 1);
+  check('and the saved entry', JSON.parse(window.localStorage.getItem('nycAptWatchlist')).length === 1);
+  check('and updates the tab count', doc.getElementById('watchlistCount').textContent === '(1)');
+  window.close();
+}
+
 (async () => {
   await testAppScriptsLoad();
   await testAddressMatching();
@@ -590,6 +766,9 @@ async function testTabKeyboardNavigation(){
   await testNearbyStripsUnitSuffixBeforeGeocoding();
   await testNearbyAbortMessage();
   await testTabKeyboardNavigation();
+  await testScoutFlow();
+  await testExploreFlow();
+  await testWatchlistRecheckAndRemove();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
