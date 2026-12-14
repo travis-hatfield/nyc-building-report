@@ -291,9 +291,9 @@ function renderWatchlistPanel(){
   };
 
   const anchor = loadCommuteAnchor();
-  const rows = list.map(item => `
+  const rows = list.map((item, idx) => `
       <tr>
-        <td class="cmp-addr">${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
+        <td class="cmp-addr">${list.length > 1 ? `<span class="wc-dot cmp-num" style="background:${COMPARE_COLORS[idx % COMPARE_COLORS.length]};color:${COMPARE_COLORS[idx % COMPARE_COLORS.length] === '#fccc0a' ? '#000' : '#fff'}">${idx + 1}</span> ` : ''}${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
         <td>${item.grade ? `<span class="grade-badge grade-${item.grade}"><span class="letter">${item.grade}</span></span> ${item.score}/100${bestScore != null && item.score === bestScore ? winnerBadge : ''}` : '<span class="muted">Not graded yet</span>'}</td>
         <td class="${item.openViolations>0?'status-open':'status-closed'}">${item.openViolations}${deltaBadge(item, 'openViolations', item.openViolations, d => d>0)}${fewestViol != null && item.openViolations === fewestViol ? winnerBadge : ''}</td>
         <td class="${item.evictions>0?'status-open':'status-closed'}">${item.evictions}${deltaBadge(item, 'evictions', item.evictions, d => d>0)}${fewestEvict != null && item.evictions === fewestEvict ? winnerBadge : ''}</td>
@@ -316,6 +316,7 @@ function renderWatchlistPanel(){
       <p class="hint">Compare candidates side by side. Add a monthly rent per address to compare cost too — it's just for your own reference, not pulled from any listing.</p>
       <p class="hint">Paste a listing URL in the "Listing" column to pull its photo/price/beds automatically where the site allows it — Monthly Rent auto-fills from the extracted price too (only if you haven't already typed one in). This is genuinely best-effort: verified directly against each site — OpenIgloo tends to return real data, but StreetEasy, Zillow, Apartments.com, and RentHop actively block automated requests (some return a "not found" page, others a blank shell with nothing to extract), so "couldn't extract" on those is the expected, common outcome, not a bug. Never guaranteed accurate — always confirm on the actual listing page.</p>
       <div id="wlCompare">${renderCompareGrid(list, {})}</div>
+      <div id="wlMap" class="wl-map" hidden aria-label="Map of saved buildings"></div>
       <div class="cmp-table-wrap">
         <table class="cmp-table">
           <thead><tr><th>Address</th><th>Grade</th><th>Open violations</th><th>Evictions</th><th>Bedbugs</th><th>Monthly rent</th><th>Commute</th><th>Listing</th><th>Saved</th><th></th></tr></thead>
@@ -324,6 +325,51 @@ function renderWatchlistPanel(){
       </div>
     </div>`;
   if(anchor) fillWatchlistCommutes();
+  renderWatchlistMap({});
+}
+
+// ---------- Map of saved buildings, pins in the same colors as the compare charts ----------
+let wlMapInstance = null;
+async function renderWatchlistMap(minutesById){
+  const el = document.getElementById('wlMap');
+  if(!el) return;
+  const list = loadWatchlist();
+  const pts = list.map((item, idx) => ({item, idx})).filter(p => p.item.lat != null && p.item.lon != null);
+  const anchor = loadCommuteAnchor();
+  if(!pts.length){ el.hidden = true; return; }
+  let L;
+  try{ L = await loadLeaflet(); }catch(_){ el.hidden = true; return; }
+  if(!el.isConnected) return; // the panel was redrawn while Leaflet loaded
+  el.hidden = false;
+  if(wlMapInstance){ wlMapInstance.remove(); wlMapInstance = null; }
+  wlMapInstance = L.map(el, {scrollWheelZoom: false});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+  }).addTo(wlMapInstance);
+  const bounds = [];
+  pts.forEach(({item, idx}) => {
+    const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+    const dark = color === '#fccc0a';
+    const mins = minutesById[item.id];
+    L.marker([item.lat, item.lon], {
+      title: `${item.houseNumber} ${item.street}`,
+      icon: L.divIcon({className: 'wl-pin', iconSize: [30, 30], iconAnchor: [15, 15],
+        html: `<span style="background:${color};color:${dark ? '#000' : '#fff'}">${idx + 1}</span>`})
+    }).bindPopup(`<b>${esc(item.houseNumber)} ${esc(item.street)}</b><br>` +
+      `${item.grade ? `Grade ${esc(item.grade)} · ` : ''}${item.openViolations ?? '?'} open violations` +
+      `${item.rent ? ` · $${Math.round(item.rent).toLocaleString('en-US')}/mo` : ''}${mins ? ` · ~${mins} min commute` : ''}`).addTo(wlMapInstance);
+    bounds.push([item.lat, item.lon]);
+  });
+  if(anchor){
+    L.marker([anchor.lat, anchor.lon], {
+      title: 'Commute anchor', zIndexOffset: 1000,
+      icon: L.divIcon({className: 'bm-home', html: '<span>★</span>', iconSize: [26, 26], iconAnchor: [13, 13]})
+    }).bindPopup(`<b>Commute anchor</b><br>${esc(commuteAnchorLabel(anchor))}`).addTo(wlMapInstance);
+    bounds.push([anchor.lat, anchor.lon]);
+  }
+  if(bounds.length === 1) wlMapInstance.setView(bounds[0], 15);
+  else wlMapInstance.fitBounds(bounds, {padding: [30, 30], maxZoom: 16});
 }
 
 // ---------- Commute column: estimated transit minutes to the saved commute anchor ----------
@@ -357,7 +403,10 @@ async function fillWatchlistCommutes(){
     cell.innerHTML = `<a href="${esc(commuteDirectionsUrl(coords, anchor))}" target="_blank" rel="noopener" title="Estimate to ${esc(commuteAnchorLabel(anchor))}. Opens Google Maps.">${commuteSummaryHtml(est)}</a>`;
   }
   const slot = document.getElementById('wlCompare');
-  if(slot && run === _commuteFillRun) slot.innerHTML = renderCompareGrid(loadWatchlist(), minutesById);
+  if(slot && run === _commuteFillRun){
+    slot.innerHTML = renderCompareGrid(loadWatchlist(), minutesById);
+    renderWatchlistMap(minutesById); // geocoding above may have added coordinates
+  }
 }
 
 // ---------- Compare at a glance: one small bar chart per measure ----------
@@ -386,7 +435,7 @@ function renderCompareGrid(list, commuteById){
       const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
       const has = v != null && !isNaN(v);
       return `<div class="wc-row">
-          <span class="wc-dot" style="background:${color}"></span>
+          <span class="wc-dot" style="background:${color};color:${color === '#fccc0a' ? '#000' : '#fff'}">${idx + 1}</span>
           <span class="wc-name" title="${esc(item.houseNumber + ' ' + item.street)}">${esc(short(item))}</span>
           <span class="wc-track">${has && v > 0 ? `<span class="wc-bar" style="width:${Math.max(2, v / max * 100).toFixed(1)}%;background:${color}"></span>` : ''}</span>
           <span class="wc-val">${has ? esc(String(m.fmt(v))) + (v === best ? ' <span class="wc-best" title="Lowest of your saved buildings">★</span>' : '') : '<span class="muted">–</span>'}</span>
