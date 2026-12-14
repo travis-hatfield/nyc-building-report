@@ -2205,3 +2205,21 @@
     }
   }
   .tr-bar.tr-na{ height:0 !important; min-height:0; background:none !important; }
+
+/* Grade card: the deductions behind the score, biggest first. */
+.grade-reasons{
+  list-style:none; margin:16px auto 0; padding:0; max-width:520px; text-align:left;
+  display:grid; gap:6px;
+}
+.grade-reasons li{
+  display:flex; gap:10px; align-items:baseline; font-size:14px; line-height:1.4;
+  padding:8px 12px; border-left:4px solid var(--bad);
+  background:color-mix(in srgb, var(--bad) 7%, transparent); border-radius:0 8px 8px 0;
+}
+.grade-reasons .grade-reason-pts{
+  font-weight:800; font-variant-numeric:tabular-nums; color:var(--bad); min-width:3.2em;
+}
+.grade-reasons li.grade-reason-more{
+  border-left-color:var(--border); background:none; color:var(--muted); font-size:13px;
+}
+.grade-reasons-clean{ color:var(--good); font-weight:600; margin:14px 0 0; }

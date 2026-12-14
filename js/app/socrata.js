@@ -28,8 +28,33 @@ const socrataHeaders = () => SOCRATA_APP_TOKEN
 // forever — see fetchDataset's caller (loadDatasetSection), which already catches
 // per-dataset errors and lets everything else render normally.
 const SOCRATA_TIMEOUT_MS = 14000;
-async function socrataGet(datasetId, params){
+
+// Same-session cache. Watchlist, Explore and a re-run report often ask for the exact
+// same URL within minutes; this hands back the earlier answer instead of another
+// round trip (and another hit on the shared rate limit). Keyed by full URL, kept
+// 10 minutes, failures dropped so the next try goes to the network. In-flight
+// requests are shared too, so two tabs asking at once make one call.
+const SOCRATA_CACHE_MS = 10 * 60 * 1000;
+const SOCRATA_CACHE_MAX = 300;
+const socrataCache = new Map(); // url -> {at, promise}
+
+function socrataGet(datasetId, params){
   const url = `https://data.cityofnewyork.us/resource/${datasetId}.json?${params.toString()}`;
+  const hit = socrataCache.get(url);
+  if(hit && Date.now() - hit.at < SOCRATA_CACHE_MS){
+    // Fresh copies, so a caller that sorts or edits rows can't change another's.
+    return hit.promise.then(copyResult);
+  }
+  const promise = socrataFetch(url);
+  socrataCache.set(url, {at: Date.now(), promise});
+  if(socrataCache.size > SOCRATA_CACHE_MAX) socrataCache.delete(socrataCache.keys().next().value);
+  promise.catch(() => { if(socrataCache.get(url)?.promise === promise) socrataCache.delete(url); });
+  return promise.then(copyResult);
+}
+
+const copyResult = r => ({rows: Array.isArray(r.rows) ? r.rows.map(row => ({...row})) : r.rows, url: r.url});
+
+async function socrataFetch(url){
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SOCRATA_TIMEOUT_MS);
   try{
