@@ -114,7 +114,29 @@ async function testExploreGlance(){
   window.close();
 }
 
+async function testRecentSearches(){
+  console.log('\nRecent searches');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const doc = window.document;
+  check('hidden with no history', doc.getElementById('recentSearches').hidden);
+  doc.getElementById('houseNumber').value = '123';
+  doc.getElementById('streetName').value = 'West 45 Street';
+  doc.getElementById('borough').value = 'MANHATTAN';
+  doc.getElementById('searchBtn').click();
+  for(let i = 0; i < 50 && !doc.querySelector('.recent-chip'); i++) await wait(100);
+  const chip = doc.querySelector('.recent-chip');
+  check('a finished report adds a chip with its grade', chip && chip.textContent.includes('123 West 45 Street') && chip.querySelector('.recent-grade'));
+  doc.getElementById('houseNumber').value = '';
+  chip.click();
+  check('clicking a chip fills the form again', doc.getElementById('houseNumber').value === '123');
+  doc.querySelector('.recent-clear').click();
+  check('Clear forgets them', doc.getElementById('recentSearches').hidden && window.localStorage.getItem('nycRecentSearches') === '[]');
+  window.close();
+}
+
 (async () => {
+  await testRecentSearches();
   await testExploreGlance();
   await testQueryCache();
   await testShareableUrl();
