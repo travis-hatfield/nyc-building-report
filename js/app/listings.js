@@ -493,11 +493,11 @@ function saveListing(){
   const url = urlInput.value.trim();
   const note = noteInput.value.trim();
   if(!url){
-    alert('Paste a listing URL first.');
+    formError(urlInput, 'Paste a listing URL first.');
     return;
   }
   if(!/^https?:\/\//i.test(url)){
-    alert('Please paste a full URL starting with http:// or https://');
+    formError(urlInput, 'Paste a full URL starting with http:// or https://');
     return;
   }
   const list = loadSavedListings();
