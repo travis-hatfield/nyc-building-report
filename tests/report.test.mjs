@@ -146,7 +146,27 @@ async function testAffordableMix(){
   window.close();
 }
 
+async function testScoutTypicalRent(){
+  console.log('\nScout typical rent');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  window.eval(readFileSync(join(root, 'js', 'scout.js'), 'utf8'));
+  const {typicalRents, median} = window.__scout;
+  check('median of an even list averages the middle two', median([4, 1, 3, 2]) === 2.5);
+  const L = [
+    {neighborhood:'Harlem', beds:'1 bed', price:2000}, {neighborhood:'Harlem', beds:'1 bed', price:2400},
+    {neighborhood:'Harlem', beds:'1 bed', price:2600}, {neighborhood:'Harlem', beds:'Studio', price:1800},
+    {neighborhood:'Chelsea', beds:'1 bed', price:4000}
+  ];
+  const typical = typicalRents(L);
+  check('uses same neighborhood and bedrooms when there are 3+', typical(L[0]).rent === 2400 && typical(L[0]).byBeds);
+  check('falls back to the neighborhood', typical(L[3]).rent === 2200 && !typical(L[3]).byBeds);
+  check('no comparison with fewer than 3 listings', typical(L[4]) === null);
+  window.close();
+}
+
 (async () => {
+  await testScoutTypicalRent();
   await testAffordableMix();
   await testRecentSearches();
   await testExploreGlance();

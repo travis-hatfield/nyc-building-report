@@ -2330,3 +2330,22 @@
   .bm-hot i{ width:10px; height:10px; border-radius:50%; }
   .bm-hot span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bm-pop{ margin:6px 0 0; padding-left:16px; }
+
+/* Scout: median rent by neighborhood + deal badges */
+.scout-chart{ border-top:4px solid var(--text); padding-top:10px; margin:4px 0 22px; }
+.scout-bar-row{
+  display:grid; grid-template-columns:minmax(0, 11em) minmax(0,1fr) auto; align-items:center; gap:10px;
+  width:100%; padding:4px 6px; margin:0; background:none; border:0; border-radius:6px; box-shadow:none;
+  color:var(--text); font-size:13px; font-weight:500; text-align:left; cursor:pointer;
+}
+.scout-chart .scout-bar-row:hover:not(:disabled), .scout-chart .scout-bar-row.active, .scout-chart .scout-bar-row:focus-visible{ background:var(--panel2); color:var(--text); transform:none; box-shadow:none; }
+.scout-bar-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scout-bar-track{ height:14px; background:var(--panel2); border-radius:999px; overflow:hidden; }
+.scout-bar{ display:block; height:100%; border-radius:999px; background:var(--line-blue); }
+.scout-bar-row.active .scout-bar{ background:var(--line-orange); }
+.scout-bar-val{ font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.scout-bar-val small{ font-weight:400; color:var(--muted); }
+.scout-deal{ font-weight:700; padding:1px 8px; border-radius:999px; font-size:12.5px; }
+.scout-deal.good{ background:color-mix(in srgb, var(--line-green) 14%, transparent); color:var(--good); }
+.scout-deal.high{ background:color-mix(in srgb, var(--line-orange) 16%, transparent); color:var(--warn); }
+.scout-deal.even{ background:var(--panel2); color:var(--muted); }

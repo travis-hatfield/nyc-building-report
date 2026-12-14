@@ -9,6 +9,57 @@
   const rent = a => a.netEffective || a.price;
   const yes = v => /^yes$/i.test(v || "");
 
+  // Typical rent: the median net rent of comparable listings, same neighborhood and
+  // bedroom count when there are at least 3 of those, else the same neighborhood.
+  const median = xs => {
+    const v = xs.filter(n => n > 0).sort((a, b) => a - b);
+    if(!v.length) return null;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  };
+  function typicalRents(all){
+    const groups = new Map();
+    const add = (k, a) => { if(!groups.has(k)) groups.set(k, []); groups.get(k).push(rent(a)); };
+    all.forEach(a => { if(!a.neighborhood) return; add(a.neighborhood, a); add(`${a.neighborhood}|${parseInt(a.beds, 10)}`, a); });
+    return a => {
+      for(const k of [`${a.neighborhood}|${parseInt(a.beds, 10)}`, a.neighborhood]){
+        const g = groups.get(k);
+        if(g && g.length >= 3) return {rent: median(g), n: g.length, byBeds: k.includes("|")};
+      }
+      return null;
+    };
+  }
+  let typicalOf = () => null;
+  function dealBadge(a){
+    const t = typicalOf(a), r = rent(a);
+    if(!t || !r) return "";
+    const diff = r - t.rent;
+    if(Math.abs(diff) < t.rent * 0.03) return `<span class="scout-deal even" title="Median of ${t.n} similar listings">About typical</span>`;
+    const word = diff < 0 ? "below" : "above";
+    return `<span class="scout-deal ${diff < 0 ? "good" : "high"}" title="Median of ${t.n} similar listings: ${fmt(t.rent)}">${fmt(Math.abs(diff))} ${word} typical</span>`;
+  }
+
+  // Median rent per neighborhood for the listings that pass every filter except
+  // neighborhood, as bars. Clicking a bar filters to that neighborhood.
+  function chartHtml(){
+    const hood = $("scoutHood").value;
+    const pool = listings.filter(a => matches(a, true));
+    const byHood = new Map();
+    pool.forEach(a => { if(a.neighborhood && rent(a)) { if(!byHood.has(a.neighborhood)) byHood.set(a.neighborhood, []); byHood.get(a.neighborhood).push(rent(a)); } });
+    const rows = [...byHood].map(([name, rs]) => ({name, n: rs.length, med: median(rs)})).sort((x, y) => x.med - y.med);
+    if(rows.length < 2) return "";
+    const max = Math.max(...rows.map(r => r.med));
+    return `<div class="scout-chart">
+      <h3 class="tr-h">Median rent by neighborhood</h3>
+      ${rows.map(r => `<button type="button" class="scout-bar-row${r.name === hood ? " active" : ""}" data-hood="${esc(r.name)}" aria-pressed="${r.name === hood}">
+        <span class="scout-bar-name">${esc(r.name)}</span>
+        <span class="scout-bar-track"><span class="scout-bar" style="width:${r.med / max * 100}%"></span></span>
+        <span class="scout-bar-val">${fmt(r.med)} <small>(${r.n})</small></span>
+      </button>`).join("")}
+      <p class="wc-note">Tap a neighborhood to filter. Counts in brackets.</p>
+    </div>`;
+  }
+
   let listings = [];
   let signature = "";
   let started = false;
@@ -64,8 +115,8 @@
     return m ? {house: m[1], street: m[2]} : null;
   }
 
-  function matches(a){
-    const hood = $("scoutHood").value, max = Number($("scoutMax").value), beds = $("scoutBeds").value;
+  function matches(a, anyHood){
+    const hood = anyHood ? "" : $("scoutHood").value, max = Number($("scoutMax").value), beds = $("scoutBeds").value;
     if(hood && a.neighborhood !== hood) return false;
     if(max && !(rent(a) <= max)) return false;
     const n = parseInt(a.beds, 10);
@@ -93,7 +144,7 @@
     return `<div class="aff-project">
       <div class="ap-name">${esc(a.address)}${a.unit ? " #" + esc(a.unit) : ""}</div>
       <div class="ap-addr">${esc(a.neighborhood)}</div>
-      <div class="ap-meta">${meta}</div>
+      <div class="ap-meta">${meta}${dealBadge(a)}</div>
       ${notes ? `<div class="ap-tiers">${notes}</div>` : ""}
       ${split ? `<div class="ap-tiers scout-summary" data-key="${esc(key)}" ${data}>${esc(summaryText(summaries.get(key)))}</div>` : ""}
       <div class="ap-actions">
@@ -105,12 +156,13 @@
   }
 
   function render(){
-    const shown = listings.filter(matches).sort((x, y) => (y.score || 0) - (x.score || 0) || rent(x) - rent(y));
+    const shown = listings.filter(a => matches(a)).sort((x, y) => (y.score || 0) - (x.score || 0) || rent(x) - rent(y));
     const found = listings.length && $("scoutMode").value === "latest" ? ` from ${listings[0].dateFound}` : "";
     $("scoutCount").textContent = listings.length ? `${shown.length} of ${listings.length} listings${found}` : "";
-    $("scoutList").innerHTML = shown.length
+    typicalOf = typicalRents(listings);
+    $("scoutList").innerHTML = (listings.length ? chartHtml() : "") + (shown.length
       ? `<div class="aff-project-list">${shown.map(card).join("")}</div>`
-      : `<p class="hint">${listings.length ? "No listings match these filters." : $("scoutMode").value === "saved" ? "No saved apartments yet." : "No daily listings found."}</p>`;
+      : `<p class="hint">${listings.length ? "No listings match these filters." : $("scoutMode").value === "saved" ? "No saved apartments yet." : "No daily listings found."}</p>`);
     watchSummaries();
   }
 
@@ -175,6 +227,11 @@
       if(report) runReport(report.dataset.house, report.dataset.street);
       const saveButton = e.target.closest(".scout-save");
       if(saveButton) save(saveButton);
+      const bar = e.target.closest(".scout-bar-row");
+      if(bar){
+        $("scoutHood").value = $("scoutHood").value === bar.dataset.hood ? "" : bar.dataset.hood;
+        render();
+      }
     });
     const start = () => {
       if(started){ render(); return; }
@@ -185,6 +242,8 @@
     };
     document.querySelectorAll('[data-tab="scout"]').forEach(b => b.addEventListener("click", start));
   }
+
+  window.__scout = {typicalRents, median};
 
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
