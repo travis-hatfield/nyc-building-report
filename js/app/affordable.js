@@ -48,12 +48,10 @@ async function runAffordableSearch(){
     ].join(',')
   });
   if(where) params.set('$where', where);
-  const url = `https://data.cityofnewyork.us/resource/${AFFORDABLE_DATASET_ID}.json?${params}`;
 
   try{
-    const res = await fetch(url, {headers: socrataHeaders()});
-    if(!res.ok) throw new Error(`NYC Open Data returned ${res.status}`);
-    const rows = await res.json();
+    // socrataGet adds the timeout and the same-session cache (switching filters back is instant).
+    const {rows} = await socrataGet(AFFORDABLE_DATASET_ID, params);
     // De-duplicate by project_id (the dataset lists one row per BUILDING within
     // a project, so a multi-building project would otherwise appear N times).
     // We aggregate unit counts across the project's buildings so the card shows
@@ -101,7 +99,7 @@ async function runAffordableSearch(){
     const tc = s => String(s||'').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
     const dateStr = d => d ? new Date(d).toLocaleDateString('en-US', {year:'numeric', month:'short'}) : '—';
 
-    resultsEl.innerHTML = `<div class="aff-project-list">${projects.map(p => {
+    resultsEl.innerHTML = `${affSummaryHtml(projects)}<div class="aff-project-list">${projects.map(p => {
         const addr = `${p.house_number || ''} ${tc(p.street_name || '')}`.trim();
         const fullAddr = `${addr}, ${p.borough}, NY${p.postcode ? ' ' + p.postcode : ''}`;
         const gmapsUrl = p.latitude && p.longitude
@@ -111,17 +109,6 @@ async function runAffordableSearch(){
         // (their search takes street text, not a stable project id) but the best
         // handoff we can offer with public data alone.
         const hcSearchUrl = `https://housingconnect.nyc.gov/PublicWeb/search-results?searchText=${encodeURIComponent(addr)}`;
-        const bedParts = [];
-        if(p.aggregate.studio) bedParts.push(`${p.aggregate.studio} studio`);
-        if(p.aggregate.br1) bedParts.push(`${p.aggregate.br1} 1BR`);
-        if(p.aggregate.br2) bedParts.push(`${p.aggregate.br2} 2BR`);
-        if(p.aggregate.br3) bedParts.push(`${p.aggregate.br3} 3BR`);
-        if(p.aggregate.br4) bedParts.push(`${p.aggregate.br4} 4BR+`);
-        const tierParts = [];
-        if(p.aggregate.extremely_low) tierParts.push(`<span class="ap-tier"><span class="n">${p.aggregate.extremely_low}</span> extremely low</span>`);
-        if(p.aggregate.very_low) tierParts.push(`<span class="ap-tier"><span class="n">${p.aggregate.very_low}</span> very low</span>`);
-        if(p.aggregate.low) tierParts.push(`<span class="ap-tier"><span class="n">${p.aggregate.low}</span> low</span>`);
-        if(p.aggregate.other) tierParts.push(`<span class="ap-tier"><span class="n">${p.aggregate.other}</span> moderate+</span>`);
         return `<div class="aff-project">
           <div class="ap-name">${esc(tc(p.project_name))}</div>
           <div class="ap-addr">${esc(addr)}, ${esc(p.borough)}</div>
@@ -130,8 +117,8 @@ async function runAffordableSearch(){
             <span>Reported ${esc(dateStr(p.project_start_date))}</span>
             <span><strong>${p.aggregate.total.toLocaleString()}</strong> unit${p.aggregate.total===1?'':'s'}${p.buildingCount>1?` across ${p.buildingCount} buildings`:''}</span>
           </div>
-          ${bedParts.length ? `<div class="ap-tiers">Unit mix: ${esc(bedParts.join(' · '))}</div>` : ''}
-          ${tierParts.length ? `<div class="ap-tiers">Income tiers: ${tierParts.join('')}</div>` : ''}
+          ${affMixBar('Income tiers', AFF_TIERS, p.aggregate)}
+          ${affMixBar('Unit mix', AFF_BEDS, p.aggregate)}
           <div class="ap-actions">
             <a href="${esc(gmapsUrl)}" target="_blank" rel="noopener">📍 Map</a>
             <a href="${esc(hcSearchUrl)}" target="_blank" rel="noopener">Search Housing Connect ↗</a>
@@ -143,4 +130,52 @@ async function runAffordableSearch(){
     statusEl.innerHTML = `<span class="err">⚠ ${esc(e.message || 'Search failed')}. NYC Open Data is intermittent; try again.</span>`;
   }
 }
+// Stacked bars for the income-tier and bedroom mix, in subway line colors.
+const AFF_TIERS = [
+  {k:'extremely_low', label:'Extremely low', color:'var(--line-red)'},
+  {k:'very_low',      label:'Very low',      color:'var(--line-orange)'},
+  {k:'low',           label:'Low',           color:'var(--line-yellow)'},
+  {k:'other',         label:'Moderate+',     color:'var(--line-blue)'}
+];
+const AFF_BEDS = [
+  {k:'studio', label:'Studio', color:'var(--line-purple)'},
+  {k:'br1',    label:'1 BR',   color:'var(--line-blue)'},
+  {k:'br2',    label:'2 BR',   color:'var(--line-green)'},
+  {k:'br3',    label:'3 BR',   color:'var(--line-orange)'},
+  {k:'br4',    label:'4 BR+',  color:'var(--line-red)'}
+];
+function affMixBar(title, parts, agg){
+  const items = parts.map(x => ({...x, n: agg[x.k] || 0})).filter(x => x.n);
+  const sum = items.reduce((t, x) => t + x.n, 0);
+  if(!sum) return '';
+  return `<div class="ap-mix">
+      <div class="ap-mix-title">${esc(title)}</div>
+      <div class="tr-split ap-mix-bar" role="img" aria-label="${esc(title)}: ${items.map(x => `${x.label} ${x.n}`).join(', ')}">
+        ${items.map(x => `<span style="width:${x.n / sum * 100}%;background:${x.color}" title="${esc(x.label)}: ${x.n}"></span>`).join('')}
+      </div>
+      <div class="tr-legend">${items.map(x => `<span><i style="background:${x.color}"></i>${esc(x.label)} <b>${x.n.toLocaleString()}</b></span>`).join('')}</div>
+    </div>`;
+}
+// Totals across every project in the results, shown above the cards.
+function affSummaryHtml(projects){
+  const agg = {};
+  [...AFF_TIERS, ...AFF_BEDS].forEach(x => { agg[x.k] = projects.reduce((t, p) => t + (p.aggregate[x.k] || 0), 0); });
+  const total = projects.reduce((t, p) => t + p.aggregate.total, 0);
+  const deep = (agg.extremely_low || 0) + (agg.very_low || 0);
+  const family = (agg.br2 || 0) + (agg.br3 || 0) + (agg.br4 || 0);
+  const pct = n => total ? `${Math.round(n / total * 100)}%` : '0%';
+  return `<div class="card aff-summary">
+      <div class="summary-grid">
+        ${statCard(projects.length.toLocaleString(), 'Projects')}
+        ${statCard(total.toLocaleString(), 'Affordable units')}
+        ${statCard(pct(deep), 'For extremely or very low income')}
+        ${statCard(pct(family), '2 bedrooms or more')}
+      </div>
+      <div class="aff-summary-bars">
+        ${affMixBar('Income tiers, all results', AFF_TIERS, agg)}
+        ${affMixBar('Unit mix, all results', AFF_BEDS, agg)}
+      </div>
+    </div>`;
+}
+
 document.getElementById('affSearchBtn').addEventListener('click', runAffordableSearch);

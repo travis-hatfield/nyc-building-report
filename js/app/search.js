@@ -491,6 +491,7 @@ async function runSearch(){
     }, {once:false});
   }
   currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
+  if(typeof recordRecentSearch === 'function') recordRecentSearch(currentSearch);
 
   // Transit/flood/sun/exemptions/portfolio were kicked off early (right after
   // the datasets started loading) so they can render as soon as their source
