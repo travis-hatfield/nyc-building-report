@@ -559,7 +559,12 @@
     cursor:pointer; transition:background .1s ease;
   }
   .ms-dropdown-panel label:hover{background:var(--panel2);}
-  .ms-dropdown-panel input{margin:0; accent-color:var(--accent); flex:none;}
+  .ms-dropdown-panel label input{margin:0; accent-color:var(--accent); flex:none;}
+  .ms-dropdown-panel label[hidden]{display:none;}
+  .ms-dropdown-panel label.active{background:var(--panel2); box-shadow:inset 0 0 0 2px var(--text);}
+  #lsLocationSearch{position:sticky; top:0; z-index:1; margin:0 0 6px;}
+  .ms-dropdown-empty{margin:0; padding:8px 9px; font-size:0.88rem; color:var(--muted);}
+  .ms-dropdown-status{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);}
   .ls-location-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
   .ls-location-chip{
     display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:600;

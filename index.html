@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=39f67a3b">
+<link rel="stylesheet" href="/css/styles.css?v=a19a24c3">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -50,7 +50,7 @@
 <script src="/js/app/watchlist.js?v=2c78912e" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
 <script src="/js/app/renter-tools.js?v=9f6272de" defer></script>
-<script src="/js/app/listings.js?v=4676c365" defer></script>
+<script src="/js/app/listings.js?v=5ffd4b69" defer></script>
 <script src="/js/app/nearby.js?v=f8e1b8a7" defer></script>
 <script src="/js/app/affordable.js?v=153b8061" defer></script>
 <script src="/js/app/blockmap.js?v=4426045a" defer></script>
@@ -354,11 +354,16 @@
         <div class="field">
           <label for="lsLocationBtn">Neighborhood(s)</label>
           <div class="ms-dropdown">
-            <button type="button" class="ms-dropdown-btn" id="lsLocationBtn" aria-haspopup="listbox" aria-expanded="false">Any (whole borough)</button>
-            <div class="ms-dropdown-panel" id="lsLocationPanel" role="listbox" aria-multiselectable="true" aria-label="Neighborhoods" hidden></div>
+            <button type="button" class="ms-dropdown-btn" id="lsLocationBtn" aria-controls="lsLocationPanel" aria-expanded="false">Any (whole borough)</button>
+            <div class="ms-dropdown-panel" id="lsLocationPanel" role="group" aria-label="Neighborhoods" hidden>
+              <input type="text" id="lsLocationSearch" placeholder="Type a neighborhood" aria-label="Type to find a neighborhood, then press Enter to check it" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <div id="lsLocationList"></div>
+              <p class="ms-dropdown-empty" id="lsLocationEmpty" hidden>No neighborhood matches. Try another spelling or borough.</p>
+              <span class="ms-dropdown-status" id="lsLocationStatus" role="status"></span>
+            </div>
           </div>
           <div id="lsLocationChips" class="ls-location-chips"></div>
-          <p class="hint" style="margin-top:4px;">Check as many as you want — leave empty for the whole borough.</p>
+          <p class="hint" style="margin-top:4px;">Type a name and press Enter to check it, or tap as many as you want. Leave empty for the whole borough.</p>
         </div>
         <div class="field">
           <label for="lsBorough">Borough</label>

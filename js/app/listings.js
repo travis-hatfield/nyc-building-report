@@ -60,17 +60,17 @@ const NEIGHBORHOODS_BY_BOROUGH = {
   ]
 };
 
-// Populates #lsLocationPanel's checkboxes based on the currently-selected
+// Populates #lsLocationList's checkboxes based on the currently-selected
 // borough. When no borough is picked, flattens to every neighborhood with its
 // borough suffix so "Astoria — Queens" is still one selectable item in the
 // All-NYC view. Checkbox items (not a native <select multiple>) so mobile gets
 // a real tap-to-toggle gesture and the current picks stay visible as chips
 // rather than disappearing once the dropdown closes.
 function populateNeighborhoodDropdown(){
-  const panel = document.getElementById('lsLocationPanel');
-  if(!panel) return;
+  const list = document.getElementById('lsLocationList');
+  if(!list) return;
   const boro = document.getElementById('lsBorough').value;
-  const prevChecked = new Set(Array.from(panel.querySelectorAll('input:checked')).map(i => i.value));
+  const prevChecked = new Set(Array.from(list.querySelectorAll('input:checked')).map(i => i.value));
   let itemsHtml = '';
   if(boro && NEIGHBORHOODS_BY_BOROUGH[boro]){
     itemsHtml += NEIGHBORHOODS_BY_BOROUGH[boro]
@@ -78,21 +78,22 @@ function populateNeighborhoodDropdown(){
   } else {
     // All NYC — flatten with borough suffix so identical names in different
     // boroughs (rare but happens) don't collide as duplicate items.
-    Object.entries(NEIGHBORHOODS_BY_BOROUGH).forEach(([boroCode, list]) => {
+    Object.entries(NEIGHBORHOODS_BY_BOROUGH).forEach(([boroCode, names]) => {
       const boroLabel = BORO_NAMES[boroCode];
-      list.forEach(n => {
+      names.forEach(n => {
         itemsHtml += `<label><input type="checkbox" value="${esc(n)}" data-boro="${esc(boroCode)}"> ${esc(n)} — ${esc(boroLabel)}</label>`;
       });
     });
   }
-  panel.innerHTML = itemsHtml;
+  list.innerHTML = itemsHtml;
   // Re-check whichever previously-chosen neighborhoods are still valid options.
-  panel.querySelectorAll('input').forEach(i => { if(prevChecked.has(i.value)) i.checked = true; });
+  list.querySelectorAll('input').forEach(i => { if(prevChecked.has(i.value)) i.checked = true; });
+  filterNeighborhoods();
   renderLocationChips();
 }
 
 function selectedNeighborhoodInputs(){
-  return Array.from(document.querySelectorAll('#lsLocationPanel input:checked'));
+  return Array.from(document.querySelectorAll('#lsLocationList input:checked'));
 }
 
 // Chips mirror the panel's current checked state and the dropdown button's
@@ -110,16 +111,87 @@ function renderLocationChips(){
     : `${chosen.length} neighborhoods selected`;
 }
 
+// Type-to-filter: the search box narrows the checkboxes and marks one match as
+// active; Enter toggles that one. Accents and punctuation are ignored so "st george"
+// finds St. George. Filtering only hides items, so earlier picks stay checked.
+function neighborhoodKey(s){
+  return String(s || '').normalize('NFD').toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+}
+function visibleNeighborhoodLabels(){
+  return Array.from(document.querySelectorAll('#lsLocationList label:not([hidden])'));
+}
+function setActiveNeighborhood(label){
+  document.querySelectorAll('#lsLocationList label.active').forEach(l => l.classList.remove('active'));
+  const status = document.getElementById('lsLocationStatus');
+  status.textContent = '';
+  if(!label) return;
+  label.classList.add('active');
+  if(label.scrollIntoView) label.scrollIntoView({block:'nearest'});
+  announceNeighborhood(label);
+}
+function announceNeighborhood(label){
+  document.getElementById('lsLocationStatus').textContent =
+    `${label.textContent.trim()}, ${label.querySelector('input').checked ? 'checked' : 'not checked'}`;
+}
+function filterNeighborhoods(){
+  const q = neighborhoodKey(document.getElementById('lsLocationSearch').value);
+  document.querySelectorAll('#lsLocationList label').forEach(l => {
+    l.hidden = !neighborhoodKey(l.textContent).includes(q);
+  });
+  const shown = visibleNeighborhoodLabels();
+  document.getElementById('lsLocationEmpty').hidden = shown.length > 0;
+  // Prefer a name that starts with the text: "har" means Harlem before East Harlem.
+  setActiveNeighborhood(q ? shown.find(l => neighborhoodKey(l.textContent).startsWith(q)) || shown[0] : null);
+}
+
 const lsLocationBtn = document.getElementById('lsLocationBtn');
 const lsLocationPanel = document.getElementById('lsLocationPanel');
+const lsLocationSearch = document.getElementById('lsLocationSearch');
+function openLsLocationPanel(focusSearch){
+  lsLocationPanel.hidden = false;
+  lsLocationBtn.setAttribute('aria-expanded', 'true');
+  if(focusSearch) lsLocationSearch.focus();
+}
 function closeLsLocationPanel(){
+  lsLocationSearch.value = '';
+  filterNeighborhoods();
   lsLocationPanel.hidden = true;
   lsLocationBtn.setAttribute('aria-expanded', 'false');
 }
 lsLocationBtn.addEventListener('click', () => {
-  const opening = lsLocationPanel.hidden;
-  lsLocationPanel.hidden = !opening;
-  lsLocationBtn.setAttribute('aria-expanded', String(opening));
+  // On touch screens, don't pop the keyboard over the list until the box is tapped.
+  if(lsLocationPanel.hidden) openLsLocationPanel(!window.matchMedia('(pointer: coarse)').matches);
+  else closeLsLocationPanel();
+});
+// Typing while the closed button has focus opens the panel; moving focus during
+// keydown lets that first letter land in the search box.
+lsLocationBtn.addEventListener('keydown', e => {
+  if(e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) openLsLocationPanel(true);
+});
+lsLocationSearch.addEventListener('input', filterNeighborhoods);
+lsLocationSearch.addEventListener('keydown', e => {
+  if(e.isComposing) return;
+  const shown = visibleNeighborhoodLabels();
+  const at = shown.findIndex(l => l.classList.contains('active'));
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? Math.min(at + 1, shown.length - 1) : Math.max(at - 1, 0);
+    setActiveNeighborhood(shown[next]);
+  } else if(e.key === 'Enter'){
+    e.preventDefault();
+    if(at < 0) return;
+    const input = shown[at].querySelector('input');
+    input.checked = !input.checked;
+    renderLocationChips();
+    announceNeighborhood(shown[at]);
+    lsLocationSearch.select(); // the next name typed replaces this one
+  }
+});
+lsLocationPanel.addEventListener('keydown', e => {
+  if(e.key !== 'Escape') return;
+  e.preventDefault();
+  closeLsLocationPanel();
+  lsLocationBtn.focus();
 });
 lsLocationPanel.addEventListener('change', renderLocationChips);
 document.addEventListener('click', e => {
@@ -128,7 +200,7 @@ document.addEventListener('click', e => {
 document.getElementById('lsLocationChips').addEventListener('click', e => {
   const btn = e.target.closest('button[data-remove]');
   if(!btn) return;
-  const input = document.querySelector(`#lsLocationPanel input[value="${CSS.escape(btn.dataset.remove)}"]`);
+  const input = document.querySelector(`#lsLocationList input[value="${CSS.escape(btn.dataset.remove)}"]`);
   if(input) input.checked = false;
   renderLocationChips();
 });
@@ -435,7 +507,7 @@ document.getElementById('lsClearBtn').addEventListener('click', () => {
   document.getElementById('lsListedWithin').value = '7';
   document.getElementById('lsSort').value = 'newest';
   document.getElementById('lsSearchResults').innerHTML = '';
-  document.querySelectorAll('#lsLocationPanel input:checked').forEach(i => { i.checked = false; });
+  document.querySelectorAll('#lsLocationList input:checked').forEach(i => { i.checked = false; });
   closeLsLocationPanel();
   populateNeighborhoodDropdown(); // resets neighborhood options to All-NYC view (and clears selection/chips)
 });

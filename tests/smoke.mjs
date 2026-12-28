@@ -497,7 +497,7 @@ async function testMultiNeighborhoodCheckboxes(){
   const btn = doc.getElementById('lsLocationBtn');
   const panel = doc.getElementById('lsLocationPanel');
   btn.click();
-  const boxes = panel.querySelectorAll('input');
+  const boxes = panel.querySelectorAll('input[type=checkbox]');
   boxes[0].checked = true;
   boxes[0].dispatchEvent(new window.Event('change', {bubbles:true}));
   boxes[1].checked = true;
@@ -506,6 +506,27 @@ async function testMultiNeighborhoodCheckboxes(){
   check('2 chips rendered', doc.querySelectorAll('#lsLocationChips .ls-location-chip').length === 2);
   doc.getElementById('lsClearBtn').click();
   check('Clear resets to zero selections', doc.querySelectorAll('#lsLocationPanel input:checked').length === 0);
+
+  const search = doc.getElementById('lsLocationSearch');
+  const type = v => { search.value = v; search.dispatchEvent(new window.Event('input', {bubbles:true})); };
+  const press = key => search.dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+  const shown = () => Array.from(panel.querySelectorAll('label:not([hidden])'));
+  const picked = () => Array.from(panel.querySelectorAll('input:checked')).map(i => i.value);
+  type('st george');
+  check('typing narrows the list, ignoring punctuation', shown().length === 1 && shown()[0].textContent.includes('St. George'));
+  press('Enter');
+  check('Enter checks the match', picked().join() === 'St. George');
+  type('harlem');
+  press('Enter');
+  check('a name starting with the text wins, and earlier picks stay', picked().includes('Harlem') && picked().includes('St. George') && picked().length === 2);
+  press('Enter');
+  check('Enter again unchecks it', picked().join() === 'St. George');
+  type('zzzz');
+  press('Enter');
+  check('no match shows a message and checks nothing', !doc.getElementById('lsLocationEmpty').hidden && picked().length === 1);
+  press('Escape');
+  check('Escape closes the panel and resets the filter', panel.hidden && search.value === '' && shown().length > 100 && picked().length === 1);
+  window.close();
 }
 
 async function testRetryButton(){
