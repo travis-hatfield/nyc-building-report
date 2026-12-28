@@ -55,12 +55,13 @@ function switchTab(tab){
   }
   if(tab === 'listings') renderSavedListings(); // reflect any cloud updates arrived since last time
   if(tab === 'nearby'){
-    // If the user just ran a Check search and hopped over here, prefill the
-    // address so they don't have to retype it. Only when the input is empty —
-    // if they've already typed something in Nearby, respect that.
+    // Start with the building last searched. Replace an address this filled in earlier, but
+    // never one the visitor typed.
     const nearbyInput = document.getElementById('nearbyInput');
-    if(nearbyInput && !nearbyInput.value.trim() && currentSearch){
+    const typed = nearbyInput.value.trim();
+    if(currentSearch && (!typed || typed === nearbyInput.dataset.filled)){
       nearbyInput.value = `${currentSearch.houseNumber} ${currentSearch.street}, ${BORO_NAMES[currentSearch.borough] || currentSearch.borough}`;
+      nearbyInput.dataset.filled = nearbyInput.value;
     }
   }
   restoreTabScroll(from, tab);

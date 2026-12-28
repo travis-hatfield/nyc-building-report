@@ -81,10 +81,14 @@ function mergeDeletions(a = {}, b = {}){
   }));
   return out;
 }
-// Items in `first` win over the same id in `second`.
+// Items in `first` win over the same id in `second`, unless the second was edited later.
 function mergeById(first, second, deleted){
   const merged = [...first];
-  second.forEach(item => { if(!merged.some(x => x.id === item.id)) merged.push(item); });
+  second.forEach(item => {
+    const at = merged.findIndex(x => x.id === item.id);
+    if(at === -1) merged.push(item);
+    else if((item.updatedAt || '') > (merged[at].updatedAt || '')) merged[at] = item;
+  });
   return merged.filter(x => !(deleted[x.id] && deleted[x.id] >= (x.savedAt || '')));
 }
 // `prefer` says whose copy of the same item wins: 'local' when saving a change made

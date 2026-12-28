@@ -11,9 +11,7 @@
 // which filters got applied, and the hint below reminds the user to adjust on-site
 // if a page loads unfiltered.
 
-const seBoroSlug = {MANHATTAN:'manhattan', BROOKLYN:'brooklyn', QUEENS:'queens', BRONX:'bronx', 'STATEN ISLAND':'staten-island'};
-const acBoroSlug = {MANHATTAN:'new-york-ny', BROOKLYN:'brooklyn-ny', QUEENS:'queens-ny', BRONX:'bronx-ny', 'STATEN ISLAND':'staten-island-ny'};
-const rhBoroSlug = {MANHATTAN:'nyc', BROOKLYN:'brooklyn', QUEENS:'queens', BRONX:'bronx', 'STATEN ISLAND':'staten-island'};
+const boroSlug = {MANHATTAN:'manhattan', BROOKLYN:'brooklyn', QUEENS:'queens', BRONX:'bronx', 'STATEN ISLAND':'staten-island'};
 
 // Curated neighborhood list per borough — the names renters actually use, not
 // NYC Planning's NTA names (things like "West Central Queens" don't map to how
@@ -211,11 +209,12 @@ function slugifyLoc(s){
 
 // Human-readable filter labels, used in the per-site "Set on-site: X, Y" hints
 const FILTER_LABELS = {
-  beds: 'bedrooms', baths: 'bathrooms', price: 'price',
+  location: 'neighborhood', beds: 'bedrooms', baths: 'bathrooms', price: 'price',
   pets: 'pets', sort: 'sort order', listedWithin: 'listing date'
 };
 function activeFilters(f){
   const out = [];
+  if(f.location) out.push('location');
   if(f.beds !== '' && f.beds != null) out.push('beds');
   if(f.baths) out.push('baths');
   if(f.minRent || f.maxRent) out.push('price');
@@ -225,140 +224,191 @@ function activeFilters(f){
   return out;
 }
 
-// Each URL builder returns {url, encoded: string[]} — encoded lists the filter keys
-// we actually put into the URL. Anything active on the form but NOT in `encoded` is
-// shown to the user as "Set on-site: ..." next to that site's link, so they know
-// exactly what to adjust after clicking through. This prevents the previous bug
-// where the summary claimed a filter was applied when the site had silently
-// stripped it out of the URL.
+// Each URL builder returns {url, encoded: string[]}. encoded lists the filters that are
+// really in the URL; anything active but missing from it is shown as "Set on-site: ...".
+// Only put in a form that was seen working on the site itself (all checked in a browser
+// Dec 28 2026). A wrong one is worse than none: StreetEasy and Apartments.com answer 404,
+// PadMapper drops the visitor in San Francisco, RentHop and OpenIgloo show the whole city.
 
-// StreetEasy — verified live (Aug 2026 test): the site accepts price:min-max and
-// beds:N as pipe-separated path segments, and sort_by as a QUERY PARAM with
-// UPPERCASE values (NEWEST / LEAST_EXPENSIVE / MOST_EXPENSIVE). Prior versions of
-// this code used sort_by:listed_desc as a path segment, plus dogs_allowed:1 /
-// cats_allowed:1 / days_on_market:N — all silently stripped by StreetEasy on load
-// (verified by watching the site rewrite the URL). We don't pass what we can't
-// confirm: a wrong filter is worse than an absent one because the user assumes it
-// was applied.
+// Where a site's slug for a neighborhood differs from slugifyLoc(name). null means the
+// site has no page for it, so the link covers the borough and says so.
+const SE_HOOD_SLUGS = {
+  'gramercy':'gramercy-park', 'harlem':'central-harlem', 'hell-s-kitchen':'hells-kitchen',
+  'lower-east-side':'les', 'morningside-heights':'morningside', 'sugar-hill':'hamilton-heights',
+  'theater-district':'midtown-west', 'times-square':'midtown-west', 'sea-gate':'seagate',
+  'rockaway-beach':'rockaway-all', 'sunnyside':'sunnyside-queens', 'co-op-city':'coop-city',
+  'prince-s-bay':'princes-bay', 'st-george':'saint-george',
+  'bay-terrace':'bay-terrace-queens', // plain bay-terrace is the one on Staten Island
+  'clason-point':null, 'foxhurst':null, 'livingston':null
+};
+const OI_HOOD_SLUGS = {
+  'gramercy':'gramercy-park', 'harlem':'central-harlem', 'hell-s-kitchen':'hells-kitchen',
+  'stuyvesant-town':'stuyvesant-townpcv', 'sugar-hill':'hamilton-heights',
+  'theater-district':'midtown-west', 'times-square':'midtown-west', 'sea-gate':'seagate',
+  'rockaway-beach':'rockaway-all', 'prince-s-bay':'princes-bay', 'st-george':'saint-george',
+  'bay-terrace':'bay-terrace-queens',
+  'clason-point':null, 'foxhurst':null, 'livingston':null
+};
+const RH_HOOD_SLUGS = {
+  'flatiron':'flatiron-district', 'gramercy':'gramercy-park', 'hell-s-kitchen':'hells-kitchen',
+  'prince-s-bay':'princes-bay', 'stuyvesant-town':'stuyvesant-town-peter-cooper-village',
+  'sugar-hill':'hamilton-heights', 'times-square':'theater-district',
+  'midtown-west':null, 'fordham':null, 'tremont':null, 'woodlawn':null
+};
+const ZW_HOOD_SLUGS = {
+  'central-harlem':'harlem', 'hell-s-kitchen':'hells-kitchen', 'prince-s-bay':'princes-bay',
+  'sugar-hill':'hamilton-heights', 'theater-district':'midtown-west', 'times-square':'midtown-west',
+  'battery-park-city':null, 'sea-gate':null, 'vinegar-hill':null, 'fordham':null,
+  'foxhurst':null, 'throgs-neck':null, 'livingston':null
+};
+function hoodSlug(name, aliases){
+  if(!name) return null;
+  const slug = slugifyLoc(name);
+  return slug in aliases ? aliases[slug] : slug;
+}
+const hasBeds = f => f.beds !== '' && f.beds != null;
+
+// StreetEasy: pipe-separated path segments, with "or more" written as >=.
+const SE_SORTS = {newest:'listed_desc', 'price-asc':'price_asc', 'price-desc':'price_desc'};
 function buildStreetEasyUrl(f){
-  let loc;
-  if(f.location) loc = slugifyLoc(f.location);
-  else if(f.borough) loc = seBoroSlug[f.borough] || 'nyc';
-  else loc = 'nyc';
-  const encoded = [];
+  const hood = hoodSlug(f.location, SE_HOOD_SLUGS);
+  const loc = hood || boroSlug[f.borough] || 'nyc';
+  const encoded = hood ? ['location'] : [];
   const path = [];
   if(f.minRent || f.maxRent){
     path.push(`price:${f.minRent||''}-${f.maxRent||''}`);
     encoded.push('price');
   }
-  if(f.beds !== '' && f.beds != null){
-    path.push(`beds:${f.beds}`);
+  if(hasBeds(f)){
+    path.push(f.beds === '4' ? 'beds%3E=4' : `beds:${f.beds}`);
     encoded.push('beds');
   }
-  const pathStr = path.length ? '/' + path.join('%7C') : '';
-  const query = new URLSearchParams();
-  if(f.sort === 'newest'){ query.set('sort_by', 'NEWEST'); encoded.push('sort'); }
-  else if(f.sort === 'price-asc'){ query.set('sort_by', 'LEAST_EXPENSIVE'); encoded.push('sort'); }
-  else if(f.sort === 'price-desc'){ query.set('sort_by', 'MOST_EXPENSIVE'); encoded.push('sort'); }
-  const queryStr = query.toString() ? '?' + query.toString() : '';
-  return {url: `https://streeteasy.com/for-rent/${loc}${pathStr}${queryStr}`, encoded};
+  if(f.baths){ path.push(`baths%3E=${f.baths}`); encoded.push('baths'); }
+  const sort = SE_SORTS[f.sort];
+  if(sort) encoded.push('sort');
+  return {url: `https://streeteasy.com/for-rent/${loc}${path.length ? '/' + path.join('%7C') : ''}${sort ? '?sort_by=' + sort : ''}`, encoded};
 }
 
-// Zillow — their URL uses base64-encoded searchQueryState for filters, which we
-// can't reliably reconstruct client-side. We pass location only and let the user
-// adjust filters on their site.
+// Zillow: filters travel as JSON in searchQueryState. The area has to be a page Zillow
+// has: a free-text search it can't read reopens the visitor's previous area.
+const ZILLOW_SORTS = {newest:'days', 'price-asc':'paymenta', 'price-desc':'paymentd'};
 function buildZillowUrl(f){
-  let loc;
-  if(f.borough && f.location) loc = `${slugifyLoc(f.location)}-${slugifyLoc(BORO_NAMES[f.borough])}-ny`;
-  else if(f.borough) loc = `${slugifyLoc(BORO_NAMES[f.borough])}-ny`;
-  else if(f.location) loc = `${slugifyLoc(f.location)}-new-york-ny`;
-  else loc = 'new-york-ny';
-  return {url: `https://www.zillow.com/${loc}/rentals/`, encoded: []};
+  const hood = f.borough ? hoodSlug(f.location, ZW_HOOD_SLUGS) : null;
+  const encoded = hood ? ['location'] : [];
+  const state = {fr:{value:true}};
+  ['fsba','fsbo','nc','cmsn','auc','fore'].forEach(k => { state[k] = {value:false}; }); // for-sale types
+  if(f.minRent || f.maxRent){
+    state.mp = {};
+    if(f.minRent) state.mp.min = Number(f.minRent);
+    if(f.maxRent) state.mp.max = Number(f.maxRent);
+    encoded.push('price');
+  }
+  if(hasBeds(f)){
+    state.beds = {min: Number(f.beds)};
+    if(f.beds !== '4') state.beds.max = Number(f.beds);
+    encoded.push('beds');
+  }
+  if(f.baths){ state.baths = {min: Number(f.baths)}; encoded.push('baths'); }
+  if(f.pets === 'cats'){ state.cat = {value:true}; encoded.push('pets'); }
+  if(f.listedWithin === '7'){ state.doz = {value:'7'}; encoded.push('listedWithin'); }
+  if(ZILLOW_SORTS[f.sort]){ state.sort = {value: ZILLOW_SORTS[f.sort]}; encoded.push('sort'); }
+  // Manhattan neighborhoods sit under new-york, but the borough page is manhattan-ny.
+  const loc = hood ? `${hood}-${f.borough === 'MANHATTAN' ? 'new-york' : boroSlug[f.borough]}-ny`
+    : f.borough ? `${boroSlug[f.borough]}-ny` : 'new-york-ny';
+  const query = Object.keys(state).length > 7 ? '?searchQueryState=' + encodeURIComponent(JSON.stringify({filterState: state})) : '';
+  return {url: `https://www.zillow.com/${loc}/rentals/${query}`, encoded};
 }
 
-// OpenIgloo — URL filter surface is minimal. We pass location as a search query
-// and let the user filter on their site.
+// OpenIgloo: the same pipe-separated style as StreetEasy. 4 means 4 or more here.
 function buildOpenIglooUrl(f){
-  const params = new URLSearchParams();
-  if(f.location) params.set('search', f.location);
-  else if(f.borough) params.set('search', BORO_NAMES[f.borough]);
-  const q = params.toString();
-  return {url: `https://www.openigloo.com/listings${q ? '?' + q : ''}`, encoded: []};
+  const encoded = [];
+  const path = [];
+  if(f.borough) path.push(`borough:${f.borough === 'BRONX' ? 'the-bronx' : boroSlug[f.borough]}`);
+  const hood = hoodSlug(f.location, OI_HOOD_SLUGS);
+  if(hood){ path.push(`nbr:${hood}`); encoded.push('location'); }
+  if(f.minRent || f.maxRent){ path.push(`price:${f.minRent||''}-${f.maxRent||''}`); encoded.push('price'); }
+  if(hasBeds(f)){ path.push(`bedrooms:${f.beds}`); encoded.push('beds'); }
+  return {url: `https://www.openigloo.com/listings${path.length ? '/' + path.join('%7C') : ''}`, encoded};
 }
 
-// Apartments.com — path-segment style filters. Format is fairly stable; we pass
-// location + beds + price + pets. Bedrooms/price haven't been re-verified this
-// session — flagging as "attempted" not "verified" via the encoded list.
+// Rent as Apartments.com and PadMapper write it in words: under-3500, over-2000.
+function rentWords(f, range){
+  if(f.minRent && f.maxRent) return range;
+  return f.maxRent ? `under-${f.maxRent}` : `over-${f.minRent}`;
+}
+
+// Apartments.com: every filter goes in one hyphen-joined segment. Borough only, because
+// it has pages for some neighborhoods and a 404 for the rest.
 function buildApartmentsComUrl(f){
-  const loc = f.borough ? acBoroSlug[f.borough] : 'new-york-ny';
-  const segments = [loc];
+  const loc = f.borough ? `${boroSlug[f.borough]}-ny` : 'new-york-ny';
+  const words = [];
   const encoded = [];
-  if(f.beds !== '' && f.beds != null){
-    if(f.beds === '0') segments.push('studios');
-    else segments.push(`${f.beds}-bedrooms`);
+  if(hasBeds(f)){
+    words.push(f.beds === '0' ? 'studios' : f.beds === '4' ? 'min-4-bedrooms' : `${f.beds}-bedrooms`);
     encoded.push('beds');
   }
+  if(f.baths === '2' && f.beds !== '0'){ words.push('2-bathrooms'); encoded.push('baths'); }
   if(f.minRent || f.maxRent){
-    segments.push(`${f.minRent||0}-to-${f.maxRent||''}`);
+    words.push(rentWords(f, `${f.minRent}-to-${f.maxRent}`));
     encoded.push('price');
   }
-  if(f.pets){ segments.push('pet-friendly'); encoded.push('pets'); }
-  return {url: `https://www.apartments.com/${segments.join('/')}/`, encoded};
+  if(f.pets === 'any'){ words.push('pet-friendly'); encoded.push('pets'); }
+  return {url: `https://www.apartments.com/${loc}/${words.length ? words.join('-') + '/' : ''}`, encoded};
 }
 
+// PadMapper: borough only, one path segment per filter. 4+ bedrooms is left out because
+// its form is not known, and a segment PadMapper can't read sends people to San Francisco.
 function buildPadMapperUrl(f){
-  const loc = f.borough === 'BROOKLYN' ? 'brooklyn-ny'
-             : f.borough === 'QUEENS' ? 'queens-ny'
-             : f.borough === 'BRONX' ? 'bronx-ny'
-             : f.borough === 'STATEN ISLAND' ? 'staten-island-ny'
-             : 'new-york-ny';
-  const segments = ['apartments', loc];
+  const boro = f.borough === 'BRONX' ? 'the-bronx' : boroSlug[f.borough] || 'new-york';
+  const segments = ['apartments', `${boro}-ny`];
   const encoded = [];
-  if(f.beds !== '' && f.beds != null){
-    if(f.beds === '0') segments.push('studio');
-    else segments.push(`${f.beds}-bedroom`);
+  if(hasBeds(f) && f.beds !== '4'){
+    segments.push(f.beds === '0' ? 'studios' : `${f.beds}-beds`);
     encoded.push('beds');
   }
   if(f.minRent || f.maxRent){
-    segments.push(`${f.minRent||0}-${f.maxRent||10000}-rent`);
+    segments.push(rentWords(f, `price-${f.minRent},${f.maxRent}`));
     encoded.push('price');
   }
-  if(f.pets){ segments.push('pets-allowed'); encoded.push('pets'); }
-  return {url: `https://www.padmapper.com/${segments.join('/')}`, encoded};
+  if(f.pets === 'any'){ segments.push('pet-friendly'); encoded.push('pets'); }
+  let query = '';
+  if(f.baths === '2'){ query = '?bathrooms=2'; encoded.push('baths'); }
+  return {url: `https://www.padmapper.com/${segments.join('/')}${query}`, encoded};
 }
 
+// RentHop: 0 bedrooms is a studio and 4 means 4 or more. It can't sort by newest.
 function buildRentHopUrl(f){
-  const loc = f.borough ? (rhBoroSlug[f.borough] || 'nyc') : 'nyc';
+  const hood = hoodSlug(f.location, RH_HOOD_SLUGS);
+  const area = hood || boroSlug[f.borough];
+  const encoded = hood ? ['location'] : [];
   const params = new URLSearchParams();
-  const encoded = [];
-  if(f.minRent){ params.set('min_price', f.minRent); encoded.push('price'); }
-  if(f.maxRent){ params.set('max_price', f.maxRent); if(!encoded.includes('price')) encoded.push('price'); }
-  if(f.beds !== '' && f.beds != null){
-    params.set('min_bedrooms', f.beds);
-    params.set('max_bedrooms', f.beds);
-    encoded.push('beds');
-  }
-  if(f.baths){ params.set('min_bathrooms', f.baths); encoded.push('baths'); }
-  if(f.sort === 'newest'){ params.set('sort', 'posted'); encoded.push('sort'); }
-  else if(f.sort === 'price-asc'){ params.set('sort', 'price_low'); encoded.push('sort'); }
-  else if(f.sort === 'price-desc'){ params.set('sort', 'price_high'); encoded.push('sort'); }
+  if(area) params.set('areas', `${area}-new-york-ny`);
+  if(f.minRent) params.set('min_price', f.minRent);
+  if(f.maxRent) params.set('max_price', f.maxRent);
+  if(f.minRent || f.maxRent) encoded.push('price');
+  if(hasBeds(f)){ params.set('bedrooms[]', f.beds); encoded.push('beds'); }
+  if(f.baths === '1' || f.baths === '2'){ params.set('bathrooms', f.baths); encoded.push('baths'); }
+  const pet = {cats:'Cats Allowed', dogs:'Dogs Allowed'}[f.pets];
+  if(pet){ params.set('features[]', pet); encoded.push('pets'); }
   const q = params.toString();
-  return {url: `https://www.renthop.com/${loc}/apartments-for-rent${q ? '?' + q : ''}`, encoded};
+  return {url: `https://www.renthop.com/search${q ? '?' + q : ''}`, encoded};
 }
 
-// Catch-all — Google search phrased so the top results are typically listing pages
-// themselves. All filters are packed into the query string as natural language;
-// Google handles the interpretation, so we treat every active filter as "encoded".
+// Catch-all: a Google search phrased so the top results are typically listing pages.
 function buildGoogleListingSearchUrl(f){
   const parts = ['apartments for rent'];
   const encoded = [];
-  if(f.location) parts.push(f.location);
+  if(f.location){ parts.push(f.location); encoded.push('location'); }
   if(f.borough) parts.push(BORO_NAMES[f.borough]);
   if(!f.location && !f.borough) parts.push('NYC');
   if(f.beds === '0'){ parts.push('studio'); encoded.push('beds'); }
-  else if(f.beds){ parts.push(`${f.beds} bedroom`); encoded.push('beds'); }
-  if(f.maxRent){ parts.push(`under $${f.maxRent}`); encoded.push('price'); }
-  if(f.pets){ parts.push('pets allowed'); encoded.push('pets'); }
+  else if(f.beds){ parts.push(`${f.beds}${f.beds === '4' ? '+' : ''} bedroom`); encoded.push('beds'); }
+  if(f.baths){ parts.push(`${f.baths}+ bath`); encoded.push('baths'); }
+  if(f.minRent && f.maxRent) parts.push(`$${f.minRent} to $${f.maxRent}`);
+  else if(f.maxRent) parts.push(`under $${f.maxRent}`);
+  else if(f.minRent) parts.push(`over $${f.minRent}`);
+  if(f.minRent || f.maxRent) encoded.push('price');
+  if(f.pets){ parts.push({cats:'cats allowed', dogs:'dogs allowed'}[f.pets] || 'pets allowed'); encoded.push('pets'); }
   if(f.sort === 'newest'){ parts.push('new listings'); encoded.push('sort'); }
   if(f.listedWithin && Number(f.listedWithin) > 0){
     parts.push(`posted last ${f.listedWithin} days`);
@@ -369,13 +419,13 @@ function buildGoogleListingSearchUrl(f){
 
 function buildListingSearchLinks(f){
   return [
-    {site:'StreetEasy', icon:'', caption:'Best NYC filter support · newest-first sort works via URL', ...buildStreetEasyUrl(f)},
-    {site:'OpenIgloo', icon:'', caption:'Includes tenant reviews · minimal URL filter support', ...buildOpenIglooUrl(f)},
-    {site:'Zillow', icon:'', caption:'Big inventory · filter on-site (their URL scheme blocks external filters)', ...buildZillowUrl(f)},
-    {site:'Apartments.com', icon:'', caption:'National platform, strong NYC coverage', ...buildApartmentsComUrl(f)},
-    {site:'PadMapper', icon:'', caption:'Map-first · aggregates from several sources', ...buildPadMapperUrl(f)},
-    {site:'RentHop', icon:'', caption:'Ranks by data quality · newest-sort in URL', ...buildRentHopUrl(f)},
-    {site:'Google', icon:'', caption:'Catch-all — surfaces smaller brokerage sites too', ...buildGoogleListingSearchUrl(f)}
+    {site:'StreetEasy', caption:'Most NYC listings, and the best filter support', ...buildStreetEasyUrl(f)},
+    {site:'OpenIgloo', caption:'Includes tenant reviews of buildings', ...buildOpenIglooUrl(f)},
+    {site:'Zillow', caption:'Big inventory across every borough', ...buildZillowUrl(f)},
+    {site:'Apartments.com', caption:'National platform, mostly larger buildings', ...buildApartmentsComUrl(f)},
+    {site:'PadMapper', caption:'Map first, gathers from several sources', ...buildPadMapperUrl(f)},
+    {site:'RentHop', caption:'Ranks listings by quality', ...buildRentHopUrl(f)},
+    {site:'Google', caption:'Catch-all that turns up smaller brokerages', ...buildGoogleListingSearchUrl(f)}
   ];
 }
 
@@ -444,10 +494,10 @@ function renderSiteLinksHtml(f, active){
           const missed = active.filter(k => !l.encoded.includes(k));
           const missedHtml = missed.length
             ? `<div class="ls-caption" style="color:var(--warn);">Set on-site: ${missed.map(k => esc(FILTER_LABELS[k]||k)).join(', ')}</div>`
-            : (active.length ? `<div class="ls-caption" style="color:var(--good);">All filters applied via URL ✓</div>` : '');
+            : (active.length ? `<div class="ls-caption" style="color:var(--good);">Your whole search is in this link ✓</div>` : '');
           return `
             <a class="ls-link" href="${esc(l.url)}" target="_blank" rel="noopener">
-              <div class="ls-site">${l.icon} ${esc(l.site)} <span style="color:var(--muted); font-weight:400;">↗</span></div>
+              <div class="ls-site">${esc(l.site)} <span style="color:var(--muted); font-weight:400;">↗</span></div>
               <div class="ls-caption">${esc(l.caption)}</div>
               ${missedHtml}
             </a>`;
@@ -471,9 +521,9 @@ function renderListingSearchResults(){
     else parts.push('<strong>all of NYC</strong>');
     parts.push(...describeNonLocationFilters(f));
     document.getElementById('lsSearchResults').innerHTML = `
-        <div class="ls-summary">Search: ${parts.join(', ')}. Each site card below shows which filters it accepts via URL — the rest need to be set on the site after clicking through.</div>
+        <div class="ls-summary">Search: ${parts.join(', ')}. Each card opens that site with as much of your search filled in as it allows, and lists anything left to set there.</div>
         ${renderSiteLinksHtml(f, active)}
-        <p class="hint" style="margin-top:12px;">StreetEasy's newest-first sort is verified to work via URL — <strong>use it as the primary site</strong> for finding recently-posted listings. Site URL schemes change over time; if any card looks unfiltered after loading, adjust the filters on that site directly.</p>
+        <p class="hint" style="margin-top:12px;">Start with <strong>StreetEasy</strong> for recent listings. Sites change their links over time, so if a page looks unfiltered, set the filters there.</p>
       `;
     return;
   }
@@ -494,9 +544,9 @@ function renderListingSearchResults(){
         </div>`;
   }).join('');
   document.getElementById('lsSearchResults').innerHTML = `
-      <div class="ls-summary">Search: <strong>${neighborhoods.length} neighborhoods</strong>${sharedParts.length ? ', ' + sharedParts.join(', ') : ''}. Most listing sites only support one area per link, so each neighborhood below gets its own set of site links.</div>
+      <div class="ls-summary">Search: <strong>${neighborhoods.length} neighborhoods</strong>${sharedParts.length ? ', ' + sharedParts.join(', ') : ''}. Most sites take one area per link, so each neighborhood has its own set.</div>
       ${sections}
-      <p class="hint" style="margin-top:12px;">StreetEasy's newest-first sort is verified to work via URL — <strong>use it as the primary site</strong> for finding recently-posted listings. Site URL schemes change over time; if any card looks unfiltered after loading, adjust the filters on that site directly.</p>
+      <p class="hint" style="margin-top:12px;">Start with <strong>StreetEasy</strong> for recent listings. Sites change their links over time, so if a page looks unfiltered, set the filters there.</p>
     `;
 }
 
@@ -562,6 +612,8 @@ function savedListingId(url){
 function saveListing(){
   const urlInput = document.getElementById('savedListingInput');
   const noteInput = document.getElementById('savedListingNote');
+  const rentInput = document.getElementById('savedListingRent');
+  const bedsInput = document.getElementById('savedListingBeds');
   const url = urlInput.value.trim();
   const note = noteInput.value.trim();
   if(!url){
@@ -584,14 +636,18 @@ function saveListing(){
     houseNumber: parsed.houseNumber || '',
     street: parsed.street || '',
     borough: parsed.borough || '',
-    savedAt: new Date().toISOString()
+    rent: parseRent(rentInput.value), beds: bedsInput.value,
+    savedAt: new Date().toISOString(), updatedAt: new Date().toISOString()
   };
   const idx = list.findIndex(x => x.id === id);
   if(idx === -1) list.unshift(record);
-  else list[idx] = {...list[idx], ...record, note: note || list[idx].note};
+  else list[idx] = {...list[idx], ...record, note: note || list[idx].note,
+    rent: record.rent || list[idx].rent || '', beds: record.beds || list[idx].beds || ''};
   persistSavedListings(list);
   urlInput.value = '';
   noteInput.value = '';
+  rentInput.value = '';
+  bedsInput.value = '';
   renderSavedListings();
 }
 
@@ -601,39 +657,105 @@ function removeSavedListing(id){
   renderSavedListings();
 }
 
+const LISTING_STATUSES = [
+  ['interested', 'Interested'], ['booked', 'Tour booked'], ['toured', 'Toured'],
+  ['applied', 'Applied'], ['passed', 'Passed']
+];
+const LISTING_BEDS = [['', 'Beds'], ['0', 'Studio'], ['1', '1 bed'], ['2', '2 beds'], ['3', '3 beds'], ['4', '4+ beds']];
+const optionsHtml = (pairs, chosen) => pairs.map(([v, label]) =>
+  `<option value="${v}"${v === chosen ? ' selected' : ''}>${label}</option>`).join('');
+const listingStatus = item => LISTING_STATUSES.some(([v]) => v === item.status) ? item.status : 'interested';
+// Rent as typed ("$3,200") to a whole number, or '' when there isn't one.
+function parseRent(text){
+  const n = Math.round(Number(String(text).replace(/[$,\s]/g, '')));
+  return n > 0 && n < 1000000 ? n : '';
+}
+
+// How the list is shown. Kept for the visit only.
+const savedView = {sort:'saved', status:''};
+const SAVED_SORTS = {
+  saved: (a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')),
+  rent: (a, b) => (a.rent || Infinity) - (b.rent || Infinity) || 0,
+  status: (a, b) => {
+    const at = i => LISTING_STATUSES.findIndex(([v]) => v === listingStatus(i));
+    // Furthest along first, with the ones passed on last.
+    const rank = i => listingStatus(i) === 'passed' ? 9 : -at(i);
+    return rank(a) - rank(b);
+  }
+};
+
+function savedListingsBar(list){
+  if(list.length < 2) return '';
+  const counts = LISTING_STATUSES.map(([v, label]) => [v, label, list.filter(i => listingStatus(i) === v).length]).filter(c => c[2]);
+  const rents = list.filter(i => i.rent && listingStatus(i) !== 'passed').map(i => i.rent);
+  const range = rents.length > 1 ? `${fmtMoney(Math.min(...rents))} to ${fmtMoney(Math.max(...rents))} a month` : '';
+  return `<div class="sl-bar">
+      <label>Show <select id="slFilter"><option value="">All ${list.length}</option>${counts.map(([v, label, n]) => `<option value="${v}"${v === savedView.status ? ' selected' : ''}>${label} (${n})</option>`).join('')}</select></label>
+      <label>Sort by <select id="slSort">${optionsHtml([['saved','Newest saved'],['rent','Lowest rent'],['status','Furthest along']], savedView.sort)}</select></label>
+      ${range ? `<span class="sl-range">${range}</span>` : ''}
+    </div>`;
+}
+
 function renderSavedListings(){
   const list = loadSavedListings();
   if(!list.length){
     savedListingsContainer.innerHTML = `<p class="empty">No saved listings yet. Paste a listing URL above to save it for later.</p>`;
     return;
   }
-  savedListingsContainer.innerHTML = list.map(item => {
+  // The last listing with the chosen status may have moved on.
+  if(!list.some(i => listingStatus(i) === savedView.status)) savedView.status = '';
+  const shown = list.filter(i => !savedView.status || listingStatus(i) === savedView.status).sort(SAVED_SORTS[savedView.sort]);
+  savedListingsContainer.innerHTML = savedListingsBar(list) + shown.map(item => {
     const hasAddr = !!(item.houseNumber && item.street && item.borough);
     const addrDisplay = hasAddr
       ? `${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough] || item.borough)}`
       : 'Address not detected in URL';
     const urlDisplay = item.url.length > 80 ? esc(item.url.slice(0, 77)) + '…' : esc(item.url);
+    const status = listingStatus(item);
+    const name = hasAddr ? addrDisplay : `this ${esc(item.site)} listing`;
     return `
-        <div class="saved-listing" data-id="${esc(item.id)}">
+        <div class="saved-listing" data-id="${esc(item.id)}" data-status="${status}">
           <div class="sl-main">
             <div class="sl-site">${esc(item.site)}</div>
             <div class="sl-addr">${addrDisplay}</div>
             <div class="sl-url">${urlDisplay}</div>
+            <div class="sl-facts">
+              <input type="text" inputmode="numeric" data-field="rent" value="${item.rent ? esc(fmtMoney(item.rent)) : ''}" placeholder="Rent" aria-label="Monthly rent for ${name}">
+              <select data-field="beds" aria-label="Bedrooms for ${name}">${optionsHtml(LISTING_BEDS, String(item.beds ?? ''))}</select>
+              <select data-field="status" aria-label="Status of ${name}">${optionsHtml(LISTING_STATUSES, status)}</select>
+            </div>
             ${item.note ? `<div class="sl-note">${esc(item.note)}</div>` : ''}
             <div class="sl-meta">Saved ${fmtDate(item.savedAt)}</div>
           </div>
           <div class="sl-actions">
             <a class="sl-open" href="${esc(item.url)}" target="_blank" rel="noopener">🔗 Open listing</a>
             ${hasAddr ? `<button type="button" class="sl-research" data-id="${esc(item.id)}">🔍 Research building</button>` : ''}
-            <button type="button" class="sl-remove" data-id="${esc(item.id)}" title="Remove">🗑️</button>
+            <button type="button" class="sl-remove" data-id="${esc(item.id)}" title="Remove" aria-label="Remove ${name}">🗑️</button>
           </div>
         </div>`;
   }).join('');
 }
 
+function updateSavedListing(id, changes){
+  persistSavedListings(loadSavedListings().map(x => x.id === id ? {...x, ...changes, updatedAt: new Date().toISOString()} : x));
+}
+savedListingsContainer.addEventListener('change', e => {
+  if(e.target.id === 'slFilter'){ savedView.status = e.target.value; renderSavedListings(); document.getElementById('slFilter')?.focus(); return; }
+  if(e.target.id === 'slSort'){ savedView.sort = e.target.value; renderSavedListings(); document.getElementById('slSort')?.focus(); return; }
+  const card = e.target.closest('.saved-listing'), field = e.target.dataset.field;
+  if(!card || !field) return;
+  const value = field === 'rent' ? parseRent(e.target.value) : e.target.value;
+  updateSavedListing(card.dataset.id, {[field]: value});
+  // Only this card and the bar change, so the list doesn't jump while it's being filled in.
+  if(field === 'rent') e.target.value = value ? fmtMoney(value) : '';
+  if(field === 'status') card.dataset.status = value;
+  const bar = savedListingsContainer.querySelector('.sl-bar');
+  if(bar) bar.outerHTML = savedListingsBar(loadSavedListings());
+});
+
 document.getElementById('savedListingSaveBtn').addEventListener('click', saveListing);
-document.getElementById('savedListingInput').addEventListener('keydown', e => {
-  if(e.key === 'Enter') saveListing();
+['savedListingInput', 'savedListingRent', 'savedListingNote'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => { if(e.key === 'Enter') saveListing(); });
 });
 savedListingsContainer.addEventListener('click', e => {
   const removeBtn = e.target.closest('.sl-remove');

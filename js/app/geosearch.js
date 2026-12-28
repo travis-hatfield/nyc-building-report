@@ -23,8 +23,7 @@ const _addrInputs = [
     }
   }],
   ['nearbyInput', null],
-  ['commuteInput', null],
-  ['savedListingInput', null] // useful for the saved-listing note field too
+  ['commuteInput', null]
 ];
 _addrInputs.forEach(([id, onSelect]) => {
   const el = document.getElementById(id);

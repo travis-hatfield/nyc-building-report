@@ -26,12 +26,22 @@
 
   // ---------- undo / redo ----------
   const undoStack = [], redoStack = [];
-  const snapshot = () => JSON.stringify({rooms: S.rooms, items: S.items, counts: S.counts, openings: S.openings, manual: S.manual, variant: S.variant});
+  // The backdrop image can be megabytes, so snapshots hold its place in this list instead.
+  const backdrops = [null];
+  function backdropRef(){
+    if(!backdrops.includes(S.bg)) backdrops.push(S.bg);
+    return backdrops.indexOf(S.bg);
+  }
+  const snapshot = () => JSON.stringify({rooms: S.rooms, items: S.items, counts: S.counts, openings: S.openings, legend: S.legend, deskRoom: S.deskRoom, manual: S.manual, variant: S.variant, bgRef: backdropRef()});
   function pushUndo(){
     undoStack.push(snapshot()); if(undoStack.length > 50) undoStack.shift();
     redoStack.length = 0;
   }
-  function restore(str){ Object.assign(S, JSON.parse(str), {selected: null}); renderAll(); }
+  function restore(str){
+    const {bgRef, ...state} = JSON.parse(str);
+    Object.assign(S, state, {bg: backdrops[bgRef], selected: null});
+    renderAll();
+  }
   function undo(){ if(!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); }
   function redo(){ if(!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); }
 
@@ -41,6 +51,33 @@
     S.openings = openings || []; S.bg = null; S.legend = [];
     if(S.rooms.some(r => !Number.isFinite(r.x) || !Number.isFinite(r.y))) E.packRooms(S.rooms);
     S.items = []; S.manual = false;
+  }
+  const centerIn = (it, r) => {
+    const d = dimsFor(it.type, it.rot || 0), x = it.x + d.w / 2, y = it.y + d.h / 2;
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  };
+  const roomsOverlap = () => S.rooms.some((a, i) => S.rooms.slice(i + 1).some(b =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+  const hasFurniture = () => Object.values(S.counts).some(n => n);
+  // Resize a room. Other rooms move only if it now overlaps one, and hand-placed pieces
+  // move along with the room they are in.
+  function resizeRoom(room, w, h){
+    const home = new Map(S.items.filter(i => !i.tray).map(i => [i, S.rooms.find(r => centerIn(i, r))]));
+    const before = new Map(S.rooms.map(r => [r, {x: r.x, y: r.y}]));
+    room.w = w; room.h = h;
+    if(roomsOverlap()) E.packRooms(S.rooms);
+    if(!S.manual){ if(hasFurniture()) arrange(S.variant || 0, true); return; }
+    home.forEach((r, it) => { if(r){ it.x += r.x - before.get(r).x; it.y += r.y - before.get(r).y; } });
+  }
+  // Remove a room. Its hand-placed pieces wait below the plan instead of disappearing.
+  function removeRoom(room){
+    const inside = S.items.filter(i => !i.tray && centerIn(i, room));
+    S.rooms = S.rooms.filter(r => r !== room);
+    S.bg = null; S.legend = [];
+    if(!S.rooms.length){ S.items = []; S.manual = false; return; }
+    if(!S.manual){ if(hasFurniture()) arrange(S.variant || 0, true); return; }
+    S.items = S.items.filter(i => !inside.includes(i));
+    inside.forEach(i => addToTray(i.type));
   }
   function renderRoomList(){
     $('plRooms').innerHTML = S.rooms.map(r => `
@@ -448,7 +485,7 @@
     }, 30);
   }
   $('plExport').addEventListener('click', () => {
-    const data = {v: 1, rooms: S.rooms, items: S.items, counts: S.counts, legend: S.legend, bg: S.bg};
+    const data = {v: 1, rooms: S.rooms, items: S.items, counts: S.counts, openings: S.openings, deskRoom: S.deskRoom, legend: S.legend, bg: S.bg};
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
     a.download = 'apartment-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -457,7 +494,7 @@
     f.text().then(t => {
       const d = JSON.parse(t); if(!d || !Array.isArray(d.rooms) || !d.rooms.length || !Array.isArray(d.items)) throw new Error('bad');
       pushUndo();
-      Object.assign(S, {rooms: d.rooms, items: d.items, counts: d.counts || {}, legend: d.legend || [], bg: typeof d.bg === 'string' && d.bg.startsWith('data:image/') ? d.bg : null, selected: null, manual: true});
+      Object.assign(S, {rooms: d.rooms, items: d.items, counts: d.counts || {}, openings: Array.isArray(d.openings) ? d.openings : [], deskRoom: d.deskRoom === 'bedroom' ? 'bedroom' : 'living', legend: d.legend || [], bg: typeof d.bg === 'string' && d.bg.startsWith('data:image/') ? d.bg : null, selected: null, manual: true});
       renderAll(); say('assistant', 'Layout loaded.');
     }).catch(() => say('assistant', 'That file is not a saved layout.'));
   });
@@ -559,7 +596,7 @@
     const b = e.target.closest('.pl-m'); if(!b) return;
     changeCount(b.closest('.pl-fi').dataset.type, +b.dataset.d);
   });
-  $('plDeskRoom').addEventListener('change', e => { S.deskRoom = e.target.value; save(); });
+  $('plDeskRoom').addEventListener('change', e => { pushUndo(); S.deskRoom = e.target.value; save(); });
   document.querySelectorAll('[data-arr]').forEach(b => b.addEventListener('click', () => { pushUndo(); arrange(+b.dataset.arr); renderAll(); }));
   $('plRotate').addEventListener('click', () => S.selected && rotate(S.selected));
   $('plDuplicate').addEventListener('click', () => S.selected && duplicate(S.selected));
@@ -568,27 +605,37 @@
   $('plDelete').addEventListener('click', () => S.selected && removeItem(S.selected));
   $('plClearItems').addEventListener('click', () => { pushUndo(); S.items = []; S.counts = {}; S.manual = false; S.selected = null; renderAll(); });
   $('plAddRoom').addEventListener('click', () => {
+    pushUndo();
     const last = S.rooms[S.rooms.length - 1];
     S.rooms.push({id: nid('r'), name: 'Room ' + (S.rooms.length + 1), x: last ? last.x + last.w + 6 : 0, y: last ? last.y : 0, w: 144, h: 120});
+    // Pieces left without a place get another try, unless the visitor arranged them by hand.
+    if(!S.manual && hasFurniture() && (!S.items.length || S.items.some(i => i.tray))) arrange(S.variant || 0, true);
     renderAll();
   });
   $('plRooms').addEventListener('change', e => {
     const row = e.target.closest('.pl-room'); if(!row) return;
     const r = S.rooms.find(x => x.id === row.dataset.id); if(!r) return;
-    r.name = row.querySelector('.pl-rn').value.trim().slice(0, 30) || r.name;
-    const w = parseDim(row.querySelector('.pl-rw').value), h = parseDim(row.querySelector('.pl-rh').value);
-    if(w >= 24 && w <= 600) r.w = w;
-    if(h >= 24 && h <= 600) r.h = h;
-    // sizes changed: re-flow rooms in a row so none overlap, drop stale placements
-    E.packRooms(S.rooms); S.items = []; S.manual = false;
-    if(Object.values(S.counts).some(n => n)) arrange(S.variant || 0, true);
-    renderAll();
+    const name = row.querySelector('.pl-rn').value.trim().slice(0, 30) || r.name;
+    const size = (cls, old) => { const v = parseDim(row.querySelector(cls).value); return v >= 24 && v <= 600 ? v : old; };
+    const w = size('.pl-rw', r.w), h = size('.pl-rh', r.h);
+    if(name !== r.name || w !== r.w || h !== r.h){
+      pushUndo();
+      S.openings.forEach(o => { if(String(o.room || '').toLowerCase() === r.name.toLowerCase()) o.room = name; });
+      r.name = name;
+      if(w !== r.w || h !== r.h) resizeRoom(r, w, h);
+    }
+    // Update this row in place: rebuilding the list would drop keyboard focus mid-Tab.
+    row.querySelector('.pl-rn').value = r.name;
+    row.querySelector('.pl-rw').value = fmtDim(r.w);
+    row.querySelector('.pl-rh').value = fmtDim(r.h);
+    render(); save();
   });
   $('plRooms').addEventListener('click', e => {
     if(!e.target.closest('.pl-x')) return;
-    const id = e.target.closest('.pl-room').dataset.id;
-    S.rooms = S.rooms.filter(r => r.id !== id); S.items = []; S.manual = false;
-    if(S.rooms.length) E.packRooms(S.rooms);
+    const room = S.rooms.find(r => r.id === e.target.closest('.pl-room').dataset.id); if(!room) return;
+    pushUndo();
+    removeRoom(room);
+    S.selected = null;
     renderAll();
   });
   $('plPng').addEventListener('click', () => {
