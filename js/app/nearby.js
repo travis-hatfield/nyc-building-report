@@ -73,6 +73,15 @@ let leafletLoadingPromise = null;
 const nearbyPoiCache = new Map(); // "lat,lon,radius" -> {cats: Set<string>, pois: []} — only the categories actually fetched so far
 let nearbyCacheKey = null; // cache key for whatever's currently shown, so toggling a category can fetch just that one
 
+// Street map background for every map on the site. OpenStreetMap's own tiles need no
+// key; CARTO's stopped working without one in 2026. Usage policy (keep the attribution
+// visible, no bulk loading): https://operations.osmfoundation.org/policies/tiles/
+function addBaseMap(L, map){
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, className: 'base-tiles',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+  }).addTo(map);
+}
 // Load Leaflet from a CDN on first use. Kept out of the initial page bundle
 // because the map is optional — most sessions never open this tab.
 function loadLeaflet(){
@@ -462,10 +471,7 @@ async function runNearbySearch(){
     const L = window.L;
     if(!nearbyMap){
       nearbyMap = L.map('nearbyMap').setView([hit.lat, hit.lon], 15);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
-      }).addTo(nearbyMap);
+      addBaseMap(L, nearbyMap);
     } else {
       nearbyMap.setView([hit.lat, hit.lon], 15);
     }

@@ -2443,3 +2443,5 @@
 .form-error{ color:var(--bad); font-size:13px; font-weight:600; margin-top:6px; }
 [aria-invalid="true"]{ border-color:var(--bad) !important; }
 .recent-example small{ font-weight:400; }
+/* Mute the OpenStreetMap background (addBaseMap in nearby.js) so the pins stand out. */
+.leaflet-tile-pane .base-tiles{ filter:grayscale(.7) brightness(1.06) contrast(.92); }

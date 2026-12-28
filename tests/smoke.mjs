@@ -356,6 +356,12 @@ async function testNearbyStripsUnitSuffixBeforeGeocoding(){
   check('a hyphenated house number (Queens-style) is left alone', geocodedQuery && geocodedQuery.startsWith('35-30 Vernon Blvd'));
 }
 
+function testBaseMap(){
+  console.log('\nMaps: background tiles need no API key');
+  const code = ['nearby', 'watchlist', 'blockmap'].map(f => readFileSync(join(__dirname, '..', 'js', 'app', f + '.js'), 'utf8')).join('\n');
+  check('every map uses the shared OpenStreetMap background', (code.match(/addBaseMap\(L, \w+\);/g) || []).length === 3 && !/cartocdn/.test(code));
+}
+
 async function testWatchlistListingScraper(){
   console.log('\nWatchlist: listing-link scraper add/success/remove flow');
   const window = newApp(() => async (url) => {
@@ -910,6 +916,7 @@ async function testInlineFormErrors(){
   await testGlobalYearFilter();
   await testMultiNeighborhoodCheckboxes();
   await testRetryButton();
+  testBaseMap();
   await testWatchlistListingScraper();
   await testBuildingAlerts();
   await testWatchlistCommute();

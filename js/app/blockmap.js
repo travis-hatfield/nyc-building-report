@@ -116,10 +116,7 @@ async function renderBlockMap(coords){
   if(!el || !el.isConnected) return;
   if(blockMapInstance){ blockMapInstance.remove(); blockMapInstance = null; }
   blockMapInstance = L.map(el, {scrollWheelZoom: false}).setView([coords.lat, coords.lon], 17);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
-  }).addTo(blockMapInstance);
+  addBaseMap(L, blockMapInstance);
   const ring = L.circle([coords.lat, coords.lon], {radius: BLOCK_MAP_RADIUS_MI * 1609, color: '#000', weight: 1, dashArray: '4 4', fill: false}).addTo(blockMapInstance);
   blockMapInstance.fitBounds(ring.getBounds(), {padding: [8, 8]});
   L.marker([coords.lat, coords.lon], {

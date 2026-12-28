@@ -343,10 +343,7 @@ async function renderWatchlistMap(minutesById){
   el.hidden = false;
   if(wlMapInstance){ wlMapInstance.remove(); wlMapInstance = null; }
   wlMapInstance = L.map(el, {scrollWheelZoom: false});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
-  }).addTo(wlMapInstance);
+  addBaseMap(L, wlMapInstance);
   const bounds = [];
   pts.forEach(({item, idx}) => {
     const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
