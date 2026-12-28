@@ -114,7 +114,10 @@ function loadLeaflet(){
 // fallback:false skips Nominatim, whose limit is one request a second: use it for lists.
 async function geocodeAddress(address, {fallback = true} = {}){
   try{
-    const url = `https://geosearch.planninglabs.nyc/v2/search?size=1&text=${encodeURIComponent(address)}`;
+    // For a place name, search answers with unrelated buildings ("Grand Central" gave Grand
+    // Orient Garden in Brooklyn); autocomplete finds the place.
+    const endpoint = /^\s*\d/.test(address) ? 'search' : 'autocomplete';
+    const url = `https://geosearch.planninglabs.nyc/v2/${endpoint}?size=1&text=${encodeURIComponent(address)}`;
     const res = await fetch(url, {headers: {'Accept': 'application/json'}});
     if(res.ok){
       const data = await res.json();
@@ -225,7 +228,8 @@ function attachGeoSearchAutocomplete(input, opts){
         if(!res.ok){ hide(); return; }
         const data = await res.json();
         feats = uniqueSuggestions((data.features || []).filter(f => f.properties && f.properties.label));
-        if(!feats.length){ hide(); return; }
+        // Answers can arrive after the search ran or another tab was opened.
+        if(!feats.length || document.activeElement !== input){ hide(); return; }
         activeIdx = -1;
         render();
         position();

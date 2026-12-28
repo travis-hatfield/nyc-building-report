@@ -908,6 +908,7 @@ async function testAddressAutocompleteAria(){
   const input = doc.getElementById('ueInput');
   check('input is a combobox tied to its list', input.getAttribute('role') === 'combobox'
     && doc.getElementById(input.getAttribute('aria-controls'))?.getAttribute('role') === 'listbox');
+  input.focus();
   input.value = '250 west 9';
   input.dispatchEvent(new window.Event('input'));
   await until(() => input.getAttribute('aria-expanded') === 'true');
@@ -941,6 +942,17 @@ async function testSmartAddressBox(){
 
   const tokens = t => window.eval('streetTokens')(t).join(' ');
   check('suggestion spellings turn into the city ones', tokens("B'WAY") === 'BROADWAY' && tokens('GD CONCOURSE') === 'GRAND CONCOURSE' && tokens("ST MARK'S PLACE") === 'ST MARKS PLACE');
+  let asked = '';
+  const realFetch = window.fetch;
+  window.fetch = async url => { asked = String(url); return json({features:[{geometry:{coordinates:[-73.97, 40.75]}, properties:{label:'x'}}]}); };
+  const geocode = window.eval('geocodeAddress');
+  await geocode('Grand Central');
+  check('a place name is looked up by name', asked.includes('/v2/autocomplete?'));
+  await geocode('350 5th Avenue');
+  check('a street address uses the address search', asked.includes('/v2/search?'));
+  window.fetch = realFetch;
+
+  box.focus();
   box.value = '3440 broadway';
   box.dispatchEvent(new window.Event('input'));
   await until(() => box.getAttribute('aria-expanded') === 'true');
