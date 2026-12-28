@@ -27,7 +27,7 @@ const recentKey = r => `${r.houseNumber}|${r.street}|${r.borough}`.toUpperCase()
 function recordRecentSearch(search){
   const entry = {
     houseNumber: search.houseNumber, street: search.street, borough: search.borough,
-    grade: search.gradeInfo?.grade || '', at: Date.now()
+    grade: isFullGrade(search.gradeInfo) ? search.gradeInfo.grade : '', at: Date.now()
   };
   const list = loadRecentSearches().filter(r => recentKey(r) !== recentKey(entry));
   saveRecentSearches([entry, ...list]);

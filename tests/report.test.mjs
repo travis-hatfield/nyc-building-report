@@ -89,17 +89,116 @@ async function testGradeReasons(){
   console.log('\nGrade reasons');
   const window = newApp('http://localhost/index.html', async () => ok([]));
   await wait(50);
-  const grade = window.eval('computeBuildingGrade')({
-    violations: {rows: [
+  const compute = window.eval('computeBuildingGrade'), reasonsHtml = window.eval('renderGradeReasons'), blurb = window.eval('gradeBlurb');
+  const loaded = extra => ({violations:{rows:[]}, bedbugs:{rows:[]}, dobComplaints:{rows:[]}, evictions:{rows:[]}, threeOneOne:{rows:[]}, ...extra});
+  const some = {violations: {rows: [
       {violationstatus:'Open', class:'C'}, {violationstatus:'Open', class:'C'}, {violationstatus:'Open', class:'B'}
-    ]},
-    evictions: {rows: [{}]}
-  });
+    ]}, evictions: {rows: [{}]}};
+  const grade = compute(loaded(some));
   check('reasons are sorted biggest first', grade.reasons[0].points === 8 && grade.reasons[1].points === 6);
-  const html = window.eval('renderGradeReasons')(grade);
+  const html = reasonsHtml(grade);
   check('reason list shows points and text', html.includes('−8') && html.includes('1 executed eviction'));
-  const clean = window.eval('renderGradeReasons')(window.eval('computeBuildingGrade')({}));
-  check('a clean building says so', clean.includes('Nothing in the public record'));
+  const clean = compute(loaded({registrations:{rows:[{}]}}));
+  check('a clean building says so', clean.grade === 'A' && reasonsHtml(clean).includes('Nothing in the public record'));
+
+  // Failed or empty lookups must never read as a clean record.
+  const down = compute({});
+  check('no grade when the datasets failed', down.grade === '' && down.score === null && blurb(down).includes('Not enough data'));
+  const {violations, ...noViolations} = loaded({registrations:{rows:[{}]}});
+  check('no grade without violations', compute(noViolations).grade === '');
+  const {threeOneOne, ...no311} = loaded({registrations:{rows:[{}]}});
+  const partial = compute(no311);
+  check('one other failure grades but says it is incomplete', partial.grade === 'A' && !window.eval('isFullGrade')(partial)
+    && blurb(partial).includes("311 Service Requests didn't load") && !reasonsHtml(partial).includes('Nothing in the public record'));
+  const none = compute(loaded());
+  check('no grade when nothing matched the address', none.grade === '' && blurb(none).includes('No city records matched'));
+  const flags = window.eval('renderRedFlags');
+  check('red flags never claim all clear on missing data', !flags([], '', {}).includes('✅') && !flags([], '', loaded()).includes('✅'));
+  const live = window.eval('computeLivabilityScore')({gradeInfo: down, resultsByKey: {}}, 'unavailable');
+  check('livability has no score without data', live.overall === null && window.eval('renderLivabilityScore')(live).includes('Not enough data'));
+
+  check('open count and Class C count describe the same violations', window.eval('buildViolationsSummary')([
+    {violationstatus:'Open', class:'A'}, {violationstatus:'Close', class:'C'}]).includes('none at the most serious tier'));
+
+  // Size: the same record weighs more in a small building than a tower.
+  const ten = loaded({violations:{rows: Array.from({length:6}, () => ({violationstatus:'Open', class:'C'}))}});
+  const [small, unknown, tower] = [{units:6}, null, {units:300}].map(p => compute(ten, p).score);
+  check('score is weighed by apartments', small < unknown && unknown < tower && unknown === 82);
+  const facts = window.eval('propertyFacts');
+  check('lot units are averaged over its buildings', facts({unitsres:'200', numbldgs:'4', yearbuilt:'0', numfloors:'6'}).units === 50);
+  check('an unknown year is left out', window.eval('propertyFactsText')(facts({unitsres:'1', yearbuilt:'0', numfloors:'0'})) === '1 apartment');
+  window.close();
+}
+
+async function testOutageAndRetry(){
+  console.log('\nReport during an outage, then Retry');
+  let down = true;
+  const day = n => new Date(Date.now() - n * 86400000).toISOString();
+  const scrolled = [];
+  const window = newApp('http://localhost/?a=100&s=Broadway&b=MANHATTAN', async url => {
+    const u = String(url);
+    if(u.includes('wvxf-dwi5')) return down ? {ok:false, status:500, json: async () => ({})}
+      : ok([{violationstatus:'Open', class:'C', inspectiondate: day(5), bbl:'1000010001'}]);
+    if(u.includes('eabe-havv')) return ok([
+      {complaint_number:'1', status:'ACTIVE', date_entered:'02/01/2024', bin:'1000001'},
+      {complaint_number:'2', status:'ACTIVE', date_entered:'12/01/2020', bin:'1000001'},
+      {complaint_number:'3', status:'ACTIVE', date_entered:'01/01/2025', bin:'3000001'}]);
+    if(u.includes('59kj-x8nc')) return ok([
+      {casetype:'Tenant Action', casestatus:'PENDING', caseopendate: day(30), findingofharassment:'No Harassment'},
+      {casetype:'Tenant Action/Harrassment', casestatus:'CLOSED', caseopendate: day(900), findingofharassment:'After Trial'}]);
+    if(u.includes('rbx6-tga4')) return ok([{work_type:'Plumbing', permit_status:'Permit Issued', issued_date: day(20), expired_date: day(-300)}]);
+    return ok([]);
+  });
+  window.Element.prototype.scrollIntoView = function(){ scrolled.push(this.id); };
+  const doc = window.document;
+  const settled = async test => { for(let i = 0; i < 60 && !test(); i++) await wait(100); };
+  await settled(() => doc.getElementById('gradeCanvas')?.style.display === '');
+  check('the report scrolls into view', scrolled.includes('results'));
+  check('an outage shows no grade', doc.getElementById('gradeCanvasLetter').textContent === '?' && doc.getElementById('heroGradeLine').textContent === 'Not enough data to rate');
+  check('DOB complaints from another borough are dropped, newest first',
+    window.eval('datasetRowsCache.dobComplaints || dobComplaintRows').map(r => r.complaint_number).join() === '1,2');
+  const flags = doc.querySelector('#sec-redflags .body').textContent;
+  check('court cases are flagged', flags.includes('1 Housing Court finding of tenant harassment and 1 open Housing Court case'));
+  check('DOB NOW permits are listed', doc.querySelector('#sec-dobNow .body').textContent.includes('Plumbing'));
+  doc.getElementById('saveWatchlistBtn').click();
+  const saved = () => window.eval('loadWatchlist()')[0];
+  check('a failed dataset saves as unknown, not zero', saved().openViolations === null && saved().grade === null);
+  window.eval('renderWatchlistPanel()');
+  check('the Watchlist says it was not loaded', doc.querySelector('.cmp-table').textContent.includes('Not loaded'));
+
+  down = false;
+  doc.querySelector('#sec-violations [data-retry-key]').click();
+  await settled(() => doc.getElementById('gradeCanvasLetter').textContent !== '?');
+  check('Retry fills in the grade', /^[A-F]$/.test(doc.getElementById('gradeCanvasLetter').textContent));
+  check('section links show open violations', doc.querySelector('[data-nav="sec-violations"] .rn-count').textContent === '1');
+  scrolled.length = 0;
+  doc.querySelector('[data-nav="sec-trends"]').click();
+  check('a section link jumps without changing the address', scrolled[0] === 'sec-trends' && window.location.search.includes('a=100') && !window.location.hash);
+  window.close();
+}
+
+async function testCloudMerge(){
+  console.log('\nCloud sync: deletions');
+  const window = newApp('http://localhost/index.html', async () => ok([]));
+  await wait(50);
+  const item = (id, savedAt) => ({id, savedAt, houseNumber:'1', street:'Main Street', borough:'BROOKLYN'});
+  const ago = d => new Date(Date.now() - d * 86400000).toISOString();
+  const put = list => window.localStorage.setItem('nycAptWatchlist', JSON.stringify(list));
+  const ids = m => m.watchlist.map(x => x.id).sort().join();
+  const merge = window.eval('mergeWithCloud');
+  put([item('a', ago(5)), item('b', ago(5))]);
+  check('deleted on another device stays deleted here', ids(merge({watchlist:[item('b', ago(5))], deletions:{watchlist:{a: ago(1)}}}, 'cloud')) === 'b');
+  check('items saved only on the other device arrive', ids(merge({watchlist:[item('c', ago(1))]}, 'local')) === 'a,b,c');
+  check('saved again after a deletion stays', ids(merge({deletions:{watchlist:{a: ago(9)}}}, 'local')) === 'a,b');
+  window.eval('removeFromWatchlist')('a');
+  check('a deletion here is not undone by the cloud', ids(merge({watchlist:[item('a', ago(5)), item('b', ago(5))]}, 'cloud')) === 'b');
+
+  // A whole push against a fake Firestore.
+  let cloud = {watchlist:[item('a', ago(5)), item('z', ago(2))]};
+  window.__fake = {runTransaction: (db, fn) => fn({get: async () => ({exists: () => true, data: () => cloud}), set: (ref, d) => { cloud = d; }})};
+  await window.eval('fbDocRef = {}; fbFsMod = window.__fake; pushToCloud()');
+  check('a push keeps the other device\'s items and drops deleted ones', ids(cloud) === 'b,z' && !!cloud.deletions.watchlist.a);
+  check('this device picks up the merge', window.eval('loadWatchlist()').length === 2);
   window.close();
 }
 
@@ -117,7 +216,7 @@ async function testExploreGlance(){
 
 async function testRecentSearches(){
   console.log('\nRecent searches');
-  const window = newApp('http://localhost/index.html', async () => ok([]));
+  const window = newApp('http://localhost/index.html', async url => ok(String(url).includes('wvxf-dwi5') ? [{violationstatus:'Close', class:'A'}] : []));
   await wait(50);
   const doc = window.document;
   check('first visit offers example buildings', doc.querySelectorAll('.recent-example').length === 3 && !doc.querySelector('.recent-chip:not(.recent-example)'));
@@ -229,6 +328,8 @@ async function testMoveInCalculator(){
   await testQueryCache();
   await testShareableUrl();
   await testGradeReasons();
+  await testOutageAndRetry();
+  await testCloudMerge();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('Report test crashed:', e); process.exit(1); });

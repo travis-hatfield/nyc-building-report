@@ -52,6 +52,7 @@ async function runSearch(){
   searchBtn.disabled = true;
   searchBtn.textContent = 'Searching…';
   startFunFactTicker();
+  retrySection = null;
   resultsEl.classList.add('show');
   resultsEl.innerHTML = `
       <!-- Apple-style hero: address, subhead, rating line, primary CTA + text link. Grade
@@ -67,6 +68,7 @@ async function runSearch(){
           <span>${esc(BORO_NAMES[borough]||borough)}</span>
           <span class="dot"></span>
           <span id="heroGradeLine">Rating loading…</span>
+          <span id="heroFacts" hidden></span>
           <span class="dot"></span>
           <span>Compiled ${new Date().toLocaleDateString('en-US',{year:'numeric', month:'short', day:'numeric'})}</span>
         </div>
@@ -76,6 +78,8 @@ async function runSearch(){
           <button id="heroScrollBtn" class="cta-text" type="button">Read the full report <span class="chev">›</span></button>
         </div>
       </div>
+
+      ${reportNavHtml()}
 
       <!-- Grade canvas: compact ring gauge (SVG, filled in once gradeInfo
            resolves) with the letter/score overlaid at its center via CSS
@@ -225,6 +229,15 @@ async function runSearch(){
       </div>
     `;
 
+  // The report renders under the form, below the fold: bring it into view.
+  resultsEl.scrollIntoView?.({block:'start'});
+  // The form above changes height while the report loads, which shifts the page. Line
+  // the report up again at the end unless the reader has started scrolling.
+  let readerMoved = false;
+  const moved = () => { readerMoved = true; };
+  const moveEvents = ['wheel', 'touchmove', 'keydown', 'mousedown'];
+  moveEvents.forEach(t => window.addEventListener(t, moved, {passive:true, once:true}));
+
   let latestRegId = null;
   const resultsByKey = {};
 
@@ -245,24 +258,19 @@ async function runSearch(){
 
   // Pulled out of the Promise.all loop so a single failed dataset (rate limit,
   // network blip) can be retried on its own via the button in errBlock, instead
-  // of forcing a full address re-search. Note: a retry only updates that one
-  // card's own display — it doesn't retroactively recompute the building grade,
-  // red flags, or anything else that already ran off the first (failed) fetch.
-  // That's an intentional scope limit, not an oversight: those all run once,
-  // synchronously, right after every dataset settles, and re-running that whole
-  // cascade from a single-section retry would risk other subtle inconsistencies
-  // for a fairly rare case (most failures are transient and the retry succeeds).
+  // of forcing a full address re-search. The retry handler then calls
+  // refreshSummary, so the grade, red flags and trends pick up the new rows.
   async function loadDatasetSection(ds){
     const body = document.querySelector(`#sec-${ds.key} .body`);
     body.innerHTML = loadingBlock(ds.label);
     try{
-      const {rows, url} = await fetchDataset(ds, ctx);
+      const {rows, url, truncated: hitLimit} = await fetchDataset(ds, ctx);
       resultsByKey[ds.key] = {rows, url};
       if(ds.registrationIdField && !latestRegId){
         const withReg = rows.find(r => r[ds.registrationIdField] && r[ds.registrationIdField] !== '0');
         if(withReg) latestRegId = withReg[ds.registrationIdField];
       }
-      const truncated = rows.length === ds.limit ? truncationWarning(ds) : '';
+      const truncated = hitLimit ? truncationWarning(ds) : '';
       body.innerHTML = ds.render(rows) + truncated + sourceLinks(ds.landing, url);
     }catch(e){
       body.innerHTML = errBlock(e.message, ds.key) + `<div class="src-links"><a href="${ds.landing}" target="_blank" rel="noopener">Open dataset on NYC Open Data ↗</a></div>`;
@@ -380,49 +388,40 @@ async function runSearch(){
     if(wowBody) wowBody.innerHTML = `<p class="empty">No BBL (borough-block-lot) was found for this address, so a portfolio lookup wasn't possible. <a href="${wowUrl}" target="_blank" rel="noopener">Search JustFix directly ↗</a></p>`;
   });
 
+  const propertyPromise = bblPromise.then(fetchPropertyFacts).catch(() => null);
+
   // Grade, red flags, and contacts DO need the full record — wait on all.
   await allDatasetsSettled;
-  const trendsBody = document.querySelector('#sec-trends .body');
-  if(trendsBody){
-    try{ trendsBody.innerHTML = renderTrends(resultsByKey); }
-    catch(e){ trendsBody.innerHTML = `<p class="empty">Couldn't draw the trend charts for this building.</p>`; }
-  }
-  currentLoadDatasetSection = loadDatasetSection; // the one delegated click listener (below, bound once) reads this
+  const property = await propertyPromise;
+  let worstLandlordFlag = ''; // set once the contacts lookup finishes, below
 
-  // Case File year filters: on change, replace only the "dynamic" zone inside
-  // each card — the <select> itself is never destroyed, so its scroll position
-  // and focus state survive. Filtering always re-derives from the full cached
-  // row set (datasetRowsCache), never from whatever's currently on screen, so
-  // switching from "2020 onward" back to "2015 onward" correctly brings the
-  // earlier rows back rather than staying stuck with what's already filtered.
-  const violationYearFilter = document.getElementById('violationYearFilter');
-  if(violationYearFilter){
-    violationYearFilter.addEventListener('change', (e) => {
-      const selectedYear = parseInt(e.target.value);
-      if(isNaN(selectedYear)) return;
-      const allRows = datasetRowsCache['violations'] || [];
-      const filtered = allRows.filter(r => {
-        const y = getYear(r.novissueddate||r.inspectiondate);
-        return y === null || y >= selectedYear;
-      });
-      const dynamic = document.getElementById('violationsCfDynamic');
-      if(dynamic) dynamic.innerHTML = violationsCfDynamicHtml(filtered);
-    });
+  // Everything computed from the datasets together. Runs once they settle, and again
+  // after a section's Retry succeeds.
+  function refreshSummary(){
+    const trendsBody = document.querySelector('#sec-trends .body');
+    if(trendsBody){
+      try{ trendsBody.innerHTML = renderTrends(resultsByKey); }
+      catch(e){ trendsBody.innerHTML = `<p class="empty">Couldn't draw the trend charts for this building.</p>`; }
+    }
+    const flags = computeRedFlags(resultsByKey);
+    document.querySelector('#sec-redflags .body').innerHTML = renderRedFlags(flags, daysOnMarket, resultsByKey);
+    addWorstLandlordFlag(worstLandlordFlag);
+
+    const gradeInfo = computeBuildingGrade(resultsByKey, property);
+    paintGrade(gradeInfo);
+    updateReportNav(resultsByKey, flags);
+    livabilityGradeData = {gradeInfo, resultsByKey};
+    maybeRenderLivabilityScore();
+
+    currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
+    paintSaveButtons();
+    if(typeof recordRecentSearch === 'function') recordRecentSearch(currentSearch);
+    if(typeof renderPeerComparison === 'function') renderPeerComparison(currentSearch);
   }
-  const dobYearFilter = document.getElementById('dobYearFilter');
-  if(dobYearFilter){
-    dobYearFilter.addEventListener('change', (e) => {
-      const selectedYear = parseInt(e.target.value);
-      if(isNaN(selectedYear)) return;
-      const allRows = datasetRowsCache['dobComplaints'] || [];
-      const filtered = allRows.filter(r => {
-        const y = getYear(r.date_entered);
-        return y === null || y >= selectedYear;
-      });
-      const dynamic = document.getElementById('dobCfDynamic');
-      if(dynamic) dynamic.innerHTML = dobComplaintsCfDynamicHtml(filtered);
-    });
-  }
+  retrySection = async ds => {
+    await loadDatasetSection(ds);
+    if(resultsByKey[ds.key]) refreshSummary();
+  };
 
   // Mount plain-English hover tooltips once per case-file card. Listeners are
   // delegated from the card root, so they keep working after a year-filter
@@ -430,62 +429,10 @@ async function runSearch(){
   mountCaseFileTooltips(document.getElementById('sec-violations'));
   mountCaseFileTooltips(document.getElementById('sec-dobComplaints'));
 
-  document.querySelector('#sec-redflags .body').innerHTML =
-    renderRedFlags(computeRedFlags(resultsByKey), daysOnMarket);
-
-  const gradeInfo = computeBuildingGrade(resultsByKey);
-  const gradeBadgeSlot = document.getElementById('gradeBadgeSlot');
-  gradeBadgeSlot.innerHTML = renderGradeBadge(gradeInfo);
-  if(gradeInfo.grade === 'A') fireConfetti(gradeBadgeSlot.querySelector('.grade-badge'));
-
-  livabilityGradeData = {gradeInfo, resultsByKey};
-  maybeRenderLivabilityScore();
-
-  // Apple-style hero + giant-grade canvas: populate now that gradeInfo exists.
-  // Both live above the .card full block from the initial template; they don't
-  // exist on Watchlist/Explore views, so the guards below let this code stay
-  // no-op in those contexts.
-  const heroGradeLine = document.getElementById('heroGradeLine');
-  if(heroGradeLine){
-    heroGradeLine.innerHTML = `Rating <b class="grade-${gradeInfo.grade}">${esc(gradeInfo.grade)}</b> · ${gradeInfo.score}/100`;
-  }
-  const gradeCanvas = document.getElementById('gradeCanvas');
-  if(gradeCanvas){
-    const letter = document.getElementById('gradeCanvasLetter');
-    const score = document.getElementById('gradeCanvasScore');
-    const blurb = document.getElementById('gradeCanvasBlurb');
-    letter.textContent = gradeInfo.grade;
-    letter.className = 'letter-huge grade-' + gradeInfo.grade;
-    score.textContent = gradeInfo.score;
-    const gradeDisc = document.getElementById('gradeDisc');
-    const gradeRing = document.getElementById('gradeCanvasRing');
-    if(gradeDisc && gradeRing){
-      gradeDisc.className = 'grade-disc score-gauge grade-' + gradeInfo.grade;
-      gradeRing.innerHTML = scoreRingSvg(gradeInfo.score, 220, 14, '');
-    }
-    // Plain-English one-liner per grade band, mirrors renderGradeBadge tone
-    const blurbs = {
-      A: 'No open violations, no evictions on file, no bedbug history.',
-      B: 'Mostly clean, but a couple signals worth reading below.',
-      C: 'Some issues on record — worth reviewing the sections below before signing.',
-      D: 'Multiple risk signals — read the full report carefully.',
-      F: 'Serious signals on record. Reconsider or verify very carefully.'
-    };
-    blurb.textContent = blurbs[gradeInfo.grade] || blurb.textContent;
-    const reasonsSlot = document.getElementById('gradeCanvasReasons');
-    if(reasonsSlot) reasonsSlot.innerHTML = renderGradeReasons(gradeInfo);
-    // The old small "grade disk" that used to repeat the letter a second
-    // time below the blurb is gone — the ring gauge above already shows
-    // grade + score together, so a second circular repeat was pure
-    // duplication rather than added information. Still tear down any
-    // leftover one from a page that hasn't reloaded past an older
-    // version of this code (e.g. a cached service worker response).
-    const existingDisk = gradeCanvas.querySelector('.grade-disk');
-    if(existingDisk) existingDisk.remove();
-    gradeCanvas.style.display = '';
-    // trigger the fade-up reveal immediately since it's above-the-fold
-    requestAnimationFrame(() => gradeCanvas.classList.add('in'));
-  }
+  const facts = propertyFactsText(property);
+  const heroFacts = document.getElementById('heroFacts');
+  if(heroFacts && facts){ heroFacts.textContent = `· ${facts}`; heroFacts.hidden = false; }
+  refreshSummary();
   // The hero "Share" link does the same as the hidden button in .top-links.
   // The hero Save button is handled with saveWatchlistBtn in the resultsEl listener.
   const heroShareBtn = document.getElementById('heroShareBtn');
@@ -495,13 +442,9 @@ async function runSearch(){
   const heroScrollBtn = document.getElementById('heroScrollBtn');
   if(heroScrollBtn){
     heroScrollBtn.addEventListener('click', () => {
-      document.getElementById('sec-redflags')?.scrollIntoView({behavior:'smooth', block:'start'});
+      document.getElementById('sec-redflags')?.scrollIntoView({behavior: smoothScroll(), block:'start'});
     }, {once:false});
   }
-  currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
-  paintSaveButtons();
-  if(typeof recordRecentSearch === 'function') recordRecentSearch(currentSearch);
-  if(typeof renderPeerComparison === 'function') renderPeerComparison(currentSearch);
 
   // Transit/flood/sun/exemptions/portfolio were kicked off early (right after
   // the datasets started loading) so they can render as soon as their source
@@ -525,19 +468,9 @@ async function runSearch(){
         // Also prepend a red-flag entry so the "Possible Red Flags" section
         // reflects it — otherwise the two callouts read as if they might be
         // about different things.
-        const redFlagsBody = document.querySelector('#sec-redflags .body');
-        if(redFlagsBody){
-          const primary = wlMatches.slice().sort((a,b) => a.worstLandlord.rank - b.worstLandlord.rank)[0];
-          const wlLi = `<li style="margin-bottom:10px;">🚨 <strong>Registered contact ${esc(primary.matchedName)} matches #${primary.worstLandlord.rank} on the ${WORST_LANDLORDS_YEAR} Worst Landlord Watchlist.</strong> <a href="#worstLandlordSlot">See banner ↑</a> · <a href="${WORST_LANDLORDS_URL}" target="_blank" rel="noopener">View source ↗</a></li>`;
-          const ul = redFlagsBody.querySelector('ul');
-          if(ul){
-            ul.insertAdjacentHTML('afterbegin', wlLi);
-          } else {
-            // If the red flags section was previously empty ("no major red flags"),
-            // replace its content with a new list containing just this entry.
-            redFlagsBody.innerHTML = `<ul style="margin:0; padding-left:22px;">${wlLi}</ul>`;
-          }
-        }
+        const primary = wlMatches.slice().sort((a,b) => a.worstLandlord.rank - b.worstLandlord.rank)[0];
+        worstLandlordFlag = `<li style="margin-bottom:10px;">🚨 <strong>Registered contact ${esc(primary.matchedName)} matches #${primary.worstLandlord.rank} on the ${WORST_LANDLORDS_YEAR} Worst Landlord Watchlist.</strong> <a href="#worstLandlordSlot">See banner ↑</a> · <a href="${WORST_LANDLORDS_URL}" target="_blank" rel="noopener">View source ↗</a></li>`;
+        addWorstLandlordFlag(worstLandlordFlag);
       }
     }catch(e){
       contactsBody.innerHTML = errBlock(e.message) + `<div class="src-links"><a href="${CONTACTS.landing}" target="_blank" rel="noopener">Open dataset on NYC Open Data ↗</a></div>`;
@@ -545,9 +478,82 @@ async function runSearch(){
   }
 
   stopFunFactTicker();
+  moveEvents.forEach(t => window.removeEventListener(t, moved));
+  if(!readerMoved) resultsEl.scrollIntoView?.({block:'start'});
   searchBtn.disabled = false;
   searchBtn.textContent = 'Search public records';
 }
+
+// Adds the Worst Landlord match to the red flags list, replacing the "none found" text.
+function addWorstLandlordFlag(li){
+  const body = document.querySelector('#sec-redflags .body');
+  if(!body || !li) return;
+  const ul = body.querySelector('ul');
+  if(ul) ul.insertAdjacentHTML('afterbegin', li);
+  else {
+    body.querySelector('.empty')?.remove();
+    body.insertAdjacentHTML('beforeend', `<ul style="margin:0; padding-left:22px;">${li}</ul>`);
+  }
+}
+
+// Paints the grade everywhere the report shows it: badge, hero line and ring.
+function paintGrade(gradeInfo){
+  const {grade} = gradeInfo;
+  const gradeClass = 'grade-' + (grade || 'none');
+  const gradeBadgeSlot = document.getElementById('gradeBadgeSlot');
+  gradeBadgeSlot.innerHTML = renderGradeBadge(gradeInfo);
+  if(grade === 'A' && isFullGrade(gradeInfo)) fireConfetti(gradeBadgeSlot.querySelector('.grade-badge'));
+
+  document.getElementById('heroGradeLine').innerHTML = grade
+    ? `Rating <b class="${gradeClass}">${esc(grade)}</b> · ${gradeInfo.score}/100${gradeInfo.missing.length ? ' (incomplete)' : ''}`
+    : 'Not enough data to rate';
+
+  const gradeCanvas = document.getElementById('gradeCanvas');
+  const letter = document.getElementById('gradeCanvasLetter');
+  letter.textContent = grade || '?';
+  letter.className = 'letter-huge ' + gradeClass;
+  document.getElementById('gradeCanvasScore').textContent = gradeInfo.score ?? '–';
+  document.getElementById('gradeDisc').className = 'grade-disc score-gauge ' + gradeClass;
+  document.getElementById('gradeCanvasRing').innerHTML = scoreRingSvg(gradeInfo.score || 0, 220, 14, '');
+  document.getElementById('gradeCanvasBlurb').textContent = gradeBlurb(gradeInfo);
+  document.getElementById('gradeCanvasReasons').innerHTML = renderGradeReasons(gradeInfo);
+  gradeCanvas.style.display = '';
+  // trigger the fade-up reveal immediately since it's above-the-fold
+  requestAnimationFrame(() => gradeCanvas.classList.add('in'));
+}
+
+// ---------- Section links: a row of chips that stays under the tabs in a report ----------
+const REPORT_NAV = [
+  ['gradeCanvas', 'Grade'], ['sec-redflags', 'Red flags'], ['sec-trends', 'Trends'],
+  ['sec-violations', 'Violations'], ['sec-hpdComplaints', 'Complaints'], ['sec-litigation', 'Court cases'],
+  ['sec-dobNow', 'Construction'], ['sec-contacts', 'Owner'], ['sec-blockmap', 'Block map'],
+  ['sec-transit', 'Transit and safety'], ['sec-exemptions', 'Rent stabilization'], ['sec-floodzone', 'Flood zone']
+];
+function reportNavHtml(){
+  return `<nav class="report-nav" aria-label="Report sections">${REPORT_NAV.map(([id, label]) =>
+    `<a href="#${id}" data-nav="${id}">${label}<span class="rn-count"></span></a>`).join('')}</nav>`;
+}
+function updateReportNav(byKey, flags){
+  const rowsOf = k => (byKey[k] && byKey[k].rows) || [];
+  const counts = {
+    'sec-redflags': flags.length,
+    'sec-violations': rowsOf('violations').filter(r => r.violationstatus === 'Open').length,
+    'sec-litigation': rowsOf('litigation').filter(isOpenCase).length
+  };
+  Object.entries(counts).forEach(([id, n]) => {
+    const el = document.querySelector(`.report-nav [data-nav="${id}"] .rn-count`);
+    if(el) el.textContent = n || '';
+  });
+}
+const smoothScroll = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+// Handled here rather than by the #hash, which would replace the report's own address.
+resultsEl.addEventListener('click', e => {
+  const link = e.target.closest('a[href^="#sec-"], .report-nav a');
+  const target = link && document.getElementById(link.getAttribute('href').slice(1));
+  if(!target) return;
+  e.preventDefault();
+  target.scrollIntoView?.({behavior: smoothScroll(), block:'start'});
+});
 
 // ---------- Input wiring ----------
 const ueInput = document.getElementById('ueInput');
@@ -753,7 +759,7 @@ resultsEl.addEventListener('click', e => {
   const retryBtn = e.target.closest('[data-retry-key]');
   if(retryBtn){
     const ds = DATASETS.find(d => d.key === retryBtn.dataset.retryKey);
-    if(ds && currentLoadDatasetSection) currentLoadDatasetSection(ds);
+    if(ds && retrySection) retrySection(ds);
     return;
   }
   const saveBtn = e.target.closest('#heroSaveBtn, #saveWatchlistBtn');
@@ -822,6 +828,20 @@ resultsEl.addEventListener('change', e => {
   if(e.target.id === 'globalYearFilter'){
     const v = e.target.value;
     applyGlobalYearFilter(v === '' ? null : parseInt(v));
+    return;
+  }
+  // Case File year filters: replace only the section's "dynamic" zone, re-derived from the
+  // full cached rows, so moving back to an earlier year brings the older rows back.
+  const caseFile = {
+    violationYearFilter: ['violations', 'violationsCfDynamic', violationsCfDynamicHtml, r => r.novissueddate || r.inspectiondate],
+    dobYearFilter: ['dobComplaints', 'dobCfDynamic', dobComplaintsCfDynamicHtml, r => r.date_entered]
+  }[e.target.id];
+  if(caseFile){
+    const [key, slotId, html, dateOf] = caseFile;
+    const from = parseInt(e.target.value);
+    const slot = document.getElementById(slotId);
+    if(isNaN(from) || !slot) return;
+    slot.innerHTML = html((datasetRowsCache[key] || []).filter(r => { const y = getYear(dateOf(r)); return y === null || y >= from; }));
     return;
   }
   const sel = e.target.closest('select[data-year-scope]');

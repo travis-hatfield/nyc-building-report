@@ -166,7 +166,11 @@ async function fetchDataset(ds, ctx){
 
   const params = new URLSearchParams({'$where': clauses.join(' AND '), '$limit': String(ds.limit)});
   if(ds.order) params.set('$order', ds.order);
-  return socrataGet(ds.id, params);
+  const {rows, url} = await socrataGet(ds.id, params);
+  const truncated = rows.length === ds.limit; // before keepRow drops any
+  const kept = ds.keepRow ? rows.filter(r => ds.keepRow(r, ctx)) : rows;
+  if(ds.sortRows) kept.sort(ds.sortRows);
+  return {rows: kept, url, truncated};
 }
 
 function fetchContactsForRegistration(regId){

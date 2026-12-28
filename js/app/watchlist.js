@@ -28,13 +28,16 @@ function addToWatchlist(search){
   const latestBedbug = rowsOf('bedbugs')[0];
   const existing = loadWatchlist().find(x => x.id === id);
   const coords = getBuildingCoords(search.resultsByKey) || (existing && existing.lat != null ? {lat: existing.lat, lon: existing.lon} : null);
+  // A dataset that didn't load is unknown, not zero: keep the last known value, else null.
+  const known = (key, field, value) => search.resultsByKey[key] ? value : (existing?.[field] ?? null);
+  const graded = isFullGrade(search.gradeInfo) ? search.gradeInfo : existing;
   const record = {
     id, houseNumber: search.houseNumber, street: search.street, borough: search.borough,
-    grade: search.gradeInfo.grade, score: search.gradeInfo.score,
-    openViolations: rowsOf('violations').filter(r => r.violationstatus === 'Open').length,
-    complaints: complaintsLastYear(rowsOf('hpdComplaints')),
-    evictions: rowsOf('evictions').length,
-    bedbugs: !!(latestBedbug && Number(latestBedbug.infested_dwelling_unit_count) > 0),
+    grade: graded?.grade ?? null, score: graded?.score ?? null,
+    openViolations: known('violations', 'openViolations', rowsOf('violations').filter(r => r.violationstatus === 'Open').length),
+    complaints: known('hpdComplaints', 'complaints', complaintsLastYear(rowsOf('hpdComplaints'))),
+    evictions: known('evictions', 'evictions', rowsOf('evictions').length),
+    bedbugs: known('bedbugs', 'bedbugs', !!(latestBedbug && Number(latestBedbug.infested_dwelling_unit_count) > 0)),
     rent: existing ? existing.rent : null, // preserve any rent the user already typed in, across a recheck
     listingUrl: existing ? existing.listingUrl : null,
     scraped: existing ? existing.scraped : null, // cached /api/scrape-listing result for listingUrl, or null
@@ -95,7 +98,10 @@ async function saveFromScout({house, street, price, link}){
 }
 window.__nyc = {buildingSummary, isSaved, saveFromScout};
 
+const NOT_LOADED = '<span class="muted">Not loaded</span>';
+
 function removeFromWatchlist(id){
+  recordDeletion('watchlist', id);
   persistWatchlist(loadWatchlist().filter(x => x.id !== id));
   renderWatchlistPanel();
 }
@@ -135,6 +141,7 @@ async function autoRecheckWatchlist(){
     const list = loadWatchlist();
     const now = Date.now();
     const stale = list.filter(item => {
+      if(item.openViolations == null || item.evictions == null || item.bedbugs == null) return true; // never loaded
       const t = new Date(item.checkedAt || item.savedAt).getTime();
       return isNaN(t) || (now - t) > WATCHLIST_RECHECK_TTL_MS;
     });
@@ -277,7 +284,7 @@ function renderWatchlistPanel(){
   // (via the delegated .cmp-delta click handler below).
   const deltaBadge = (item, field, curr, wasHigher) => {
     const prev = item.prevSnapshot && item.prevSnapshot[field];
-    if(prev == null) return '';
+    if(prev == null || curr == null) return '';
     const asOf = item.prevSnapshot.asOf ? fmtDate(item.prevSnapshot.asOf) : '';
     if(field === 'bedbugs'){
       if(curr && !prev) return ` <span class="cmp-delta bad" role="button" tabindex="0" data-id="${esc(item.id)}" title="New bedbug filing since ${esc(asOf)} — click to dismiss" aria-label="New bedbug filing since ${esc(asOf)}. Dismiss">🆕 new</span>`;
@@ -295,9 +302,9 @@ function renderWatchlistPanel(){
       <tr>
         <td class="cmp-addr">${list.length > 1 ? `<span class="wc-dot cmp-num" style="background:${COMPARE_COLORS[idx % COMPARE_COLORS.length]};color:${COMPARE_COLORS[idx % COMPARE_COLORS.length] === '#fccc0a' ? '#000' : '#fff'}">${idx + 1}</span> ` : ''}${esc(item.houseNumber)} ${esc(item.street)}, ${esc(BORO_NAMES[item.borough]||item.borough)}</td>
         <td>${item.grade ? `<span class="grade-badge grade-${item.grade}"><span class="letter">${item.grade}</span></span> ${item.score}/100${bestScore != null && item.score === bestScore ? winnerBadge : ''}` : '<span class="muted">Not graded yet</span>'}</td>
-        <td class="${item.openViolations>0?'status-open':'status-closed'}">${item.openViolations}${deltaBadge(item, 'openViolations', item.openViolations, d => d>0)}${fewestViol != null && item.openViolations === fewestViol ? winnerBadge : ''}</td>
-        <td class="${item.evictions>0?'status-open':'status-closed'}">${item.evictions}${deltaBadge(item, 'evictions', item.evictions, d => d>0)}${fewestEvict != null && item.evictions === fewestEvict ? winnerBadge : ''}</td>
-        <td>${item.bedbugs ? '🐛 Yes' : `✅ No${list.length > 1 ? winnerBadge : ''}`}${deltaBadge(item, 'bedbugs', item.bedbugs, d => true)}</td>
+        <td class="${item.openViolations>0?'status-open':'status-closed'}">${item.openViolations ?? NOT_LOADED}${deltaBadge(item, 'openViolations', item.openViolations, d => d>0)}${fewestViol != null && item.openViolations === fewestViol ? winnerBadge : ''}</td>
+        <td class="${item.evictions>0?'status-open':'status-closed'}">${item.evictions ?? NOT_LOADED}${deltaBadge(item, 'evictions', item.evictions, d => d>0)}${fewestEvict != null && item.evictions === fewestEvict ? winnerBadge : ''}</td>
+        <td>${item.bedbugs == null ? NOT_LOADED : item.bedbugs ? '🐛 Yes' : `✅ No${list.length > 1 ? winnerBadge : ''}`}${deltaBadge(item, 'bedbugs', item.bedbugs, d => true)}</td>
         <td>
           <input type="number" class="cmp-rent" data-id="${esc(item.id)}" min="0" placeholder="$/mo" value="${item.rent != null ? item.rent : ''}">
           ${item.rent != null && item.rent === cheapestRent && rentValues.length > 1 ? winnerBadge : ''}

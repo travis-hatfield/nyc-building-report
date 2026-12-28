@@ -219,7 +219,7 @@ function renderSection(rows, opts){
 function buildViolationsSummary(rows){
   const total = rows.length;
   const open = rows.filter(r=>r.violationstatus==='Open');
-  const classC = rows.filter(r=>r.class==='C');
+  const classC = open.filter(r=>r.class==='C');
   const years = rows.map(r=>getYear(r.novissueddate||r.inspectiondate)).filter(Boolean);
   const earliest = years.length ? Math.min(...years) : null;
   let s = `This building has <b>${total}</b> recorded violation${total===1?'':'s'}${earliest ? ` since ${earliest}` : ''}. `;
@@ -232,20 +232,14 @@ function buildViolationsSummary(rows){
   return s;
 }
 
-// Renders everything that changes when the year filter changes: grade seal,
-// summary paragraph, and table. Called on first render and again (replacing
+// Renders everything that changes when the year filter changes: the
+// summary paragraph and table. The building's one grade is at the top of the report. Called on first render and again (replacing
 // #violationsCfDynamic in place) on every year-select change — the <select>
 // itself is never destroyed, so its focus/scroll position survives.
 function violationsCfDynamicHtml(filteredRows){
   if(!filteredRows.length){
     return `<p class="empty">No violations on file in this range.</p>`;
   }
-  const grade = calculateGrade(filteredRows);
-  const tone = (grade==='A'||grade==='B') ? '' : (grade==='C' ? 'warn' : 'bad');
-  const open = filteredRows.filter(r=>r.violationstatus==='Open').length;
-  const classC = filteredRows.filter(r=>r.class==='C').length;
-  const sealExplain = `Grade reflects how many violations are on file, how many are open, and how severe they are. In this range: ${filteredRows.length} violation${filteredRows.length===1?'':'s'}, ${open} open, ${classC} at the most serious tier (Class C) — landing on a ${grade}.`;
-
   const rowsHtml = filteredRows.slice(0,150).map(r => {
     const cls = r.class || '—';
     const isOpen = r.violationstatus === 'Open';
@@ -263,9 +257,6 @@ function violationsCfDynamicHtml(filteredRows){
     ? `<p class="hint">Showing the first 150 of ${filteredRows.length} — use the raw query link below for the rest.</p>` : '';
 
   return `
-      <div class="cf-toprow">
-        <div class="cf-seal ${tone}" tabindex="0" data-explain="${esc(sealExplain)}">${grade}</div>
-      </div>
       <p class="cf-summary">${buildViolationsSummary(filteredRows)}</p>
       <h4>Violations on file</h4>
       <div class="table-scroll"><table>
@@ -536,9 +527,65 @@ function renderRodents(rows){
   });
 }
 
+// Housing Court cases (HPD Housing Litigations): HPD suing the owner, or tenants suing.
+const isOpenCase = r => /pending/i.test(r.casestatus || '');
+// "After Trial" / "After Inquest" are findings of harassment; "No Harassment" is not.
+const hasHarassmentFinding = r => /^after /i.test((r.findingofharassment || '').trim());
+function renderLitigation(rows){
+  return renderFilterableSection(rows, 'caseopendate', filteredRows => {
+    const open = filteredRows.filter(isOpenCase).length;
+    const harassment = filteredRows.filter(hasHarassmentFinding).length;
+    return {
+      emptyMsg:'No Housing Court cases found on record for this address.',
+      scope:'litigation', noun:'court case',
+      stats:[
+        {n:filteredRows.length, label:'Total cases'},
+        {n:open, label:'Open', tone: open ? 'warn' : 'good', attr:'status', value:'open'},
+        {n:harassment, label:'Harassment findings', tone: harassment ? 'bad' : 'good', attr:'harassment', value:'yes'}
+      ],
+      headers:['Opened','Case type','Status','Finding'],
+      rowFn: r => ({
+        attrs:{status: isOpenCase(r) ? 'open' : 'closed', harassment: hasHarassmentFinding(r) ? 'yes' : 'no'},
+        cells:[
+          `<td>${fmtDate(r.caseopendate)}</td>`,
+          `<td>${esc(r.casetype || '—')}</td>`,
+          `<td class="${isOpenCase(r) ? 'status-open' : 'status-closed'}">${esc(r.casestatus || '—')}</td>`,
+          `<td>${hasHarassmentFinding(r) ? `<strong>Harassment found</strong> (${esc(r.findingofharassment.toLowerCase())})` : esc(r.findingofharassment || '—')}</td>`
+        ]
+      })
+    };
+  });
+}
+
+const isActivePermit = (r, now = new Date()) => !!r.expired_date && new Date(r.expired_date) >= now;
+function renderDobNowPermits(rows){
+  return renderFilterableSection(rows, 'issued_date', filteredRows => {
+    const active = filteredRows.filter(r => isActivePermit(r)).length;
+    return {
+      emptyMsg:'No DOB NOW construction permits found on record for this address.',
+      scope:'dobNow', noun:'permit',
+      stats:[
+        {n:filteredRows.length, label:'Total permits'},
+        {n:active, label:'Not yet expired', tone: active ? 'warn' : '', attr:'active', value:'yes'}
+      ],
+      headers:['Issued','Expires','Work','Status','Description'],
+      rowFn: r => ({
+        attrs:{active: isActivePermit(r) ? 'yes' : 'no'},
+        cells:[
+          `<td>${fmtDate(r.issued_date || r.approved_date)}</td>`,
+          `<td>${fmtDate(r.expired_date)}</td>`,
+          `<td>${esc(r.work_type || '—')}</td>`,
+          `<td>${esc(r.permit_status || '—')}</td>`,
+          `<td>${esc((r.job_description || '').slice(0, 150))}</td>`
+        ]
+      })
+    };
+  });
+}
+
 function renderPermits(rows){
   return renderFilterableSection(rows, 'latest_action_date', filteredRows => ({
-    emptyMsg:'No DOB permit filings found on record for this address.',
+    emptyMsg:'No older DOB filings found on record for this address.',
     scope:'permits', noun:'permit filing',
     stats:[{n:filteredRows.length, label:'Total filings on record'}],
     headers:['Last updated','Type','Status','Description'],
