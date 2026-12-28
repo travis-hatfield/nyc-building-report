@@ -71,7 +71,7 @@ async function runSearch(){
           <span>Compiled ${new Date().toLocaleDateString('en-US',{year:'numeric', month:'short', day:'numeric'})}</span>
         </div>
         <div class="hero-ctas">
-          <button id="heroSaveBtn" type="button">Save to Watchlist</button>
+          <button id="heroSaveBtn" type="button" disabled title="Available when the report finishes loading">Save to Watchlist</button>
           <button id="heroShareBtn" class="cta-text" type="button">Share this report <span class="chev">›</span></button>
           <button id="heroScrollBtn" class="cta-text" type="button">Read the full report <span class="chev">›</span></button>
         </div>
@@ -486,12 +486,8 @@ async function runSearch(){
     // trigger the fade-up reveal immediately since it's above-the-fold
     requestAnimationFrame(() => gradeCanvas.classList.add('in'));
   }
-  // Wire hero CTAs to the existing button behavior — clicking the hero pill or
-  // "Share" text link is identical to clicking the same button in .top-links.
-  const heroSaveBtn = document.getElementById('heroSaveBtn');
-  if(heroSaveBtn){
-    heroSaveBtn.addEventListener('click', () => document.getElementById('saveWatchlistBtn')?.click(), {once:false});
-  }
+  // The hero "Share" link does the same as the hidden button in .top-links.
+  // The hero Save button is handled with saveWatchlistBtn in the resultsEl listener.
   const heroShareBtn = document.getElementById('heroShareBtn');
   if(heroShareBtn){
     heroShareBtn.addEventListener('click', () => document.getElementById('shareReportBtn')?.click(), {once:false});
@@ -503,6 +499,7 @@ async function runSearch(){
     }, {once:false});
   }
   currentSearch = {houseNumber, street: streetRaw, borough, gradeInfo, resultsByKey};
+  paintSaveButtons();
   if(typeof recordRecentSearch === 'function') recordRecentSearch(currentSearch);
   if(typeof renderPeerComparison === 'function') renderPeerComparison(currentSearch);
 
@@ -584,6 +581,23 @@ function reportShareUrl(search){
 }
 // Phones get the native share sheet (Messages, WhatsApp...); desktops copy the
 // link. Both share buttons show the result, since the hero one is the visible one.
+function reportIsSaved(search){
+  const id = watchlistId(search.houseNumber, search.street, search.borough);
+  return loadWatchlist().some(x => x.id === id);
+}
+// The visible Save button is the hero one, so it has to show the result itself. Once
+// the building is saved, the button opens the Watchlist.
+function paintSaveButtons(){
+  if(!currentSearch) return;
+  const saved = reportIsSaved(currentSearch);
+  ['heroSaveBtn', 'saveWatchlistBtn'].forEach(id => {
+    const b = document.getElementById(id);
+    if(!b) return;
+    b.disabled = false;
+    b.removeAttribute('title');
+    b.textContent = saved ? '✓ Saved · View Watchlist' : 'Save to Watchlist';
+  });
+}
 async function shareReport(url){
   const btns = ['heroShareBtn', 'shareReportBtn'].map(id => document.getElementById(id)).filter(Boolean);
   const flash = text => btns.forEach(b => {
@@ -742,13 +756,17 @@ resultsEl.addEventListener('click', e => {
     if(ds && currentLoadDatasetSection) currentLoadDatasetSection(ds);
     return;
   }
-  const saveBtn = e.target.closest('#saveWatchlistBtn');
+  const saveBtn = e.target.closest('#heroSaveBtn, #saveWatchlistBtn');
   if(saveBtn){
     if(!currentSearch) return;
-    addToWatchlist(currentSearch);
-    saveBtn.textContent = '✅ Saved!';
-    saveBtn.disabled = true;
-    setTimeout(() => { saveBtn.textContent = '⭐ Save to Watchlist'; saveBtn.disabled = false; }, 1500);
+    if(reportIsSaved(currentSearch)){ switchTab('watchlist'); window.scrollTo?.(0, 0); return; }
+    try{ addToWatchlist(currentSearch); }
+    catch(err){ // storage full or blocked by the browser
+      console.warn('Watchlist save failed', err);
+      saveBtn.textContent = "Couldn't save, try again";
+      return;
+    }
+    paintSaveButtons();
     return;
   }
   const shareBtn = e.target.closest('#shareReportBtn');

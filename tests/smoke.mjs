@@ -377,8 +377,13 @@ async function testWatchlistListingScraper(){
   doc.getElementById('searchBtn').click();
   for(let i=0;i<50;i++){ await wait(100); if(!doc.getElementById('sec-permits')?.querySelector('.loading')) break; }
   await wait(100);
-  doc.getElementById('saveWatchlistBtn').click();
-  doc.querySelector('[data-tab="watchlist"]').click();
+  const heroSave = doc.getElementById('heroSaveBtn');
+  check('the hero Save button is ready once the report has loaded', !heroSave.disabled && heroSave.textContent === 'Save to Watchlist');
+  heroSave.click();
+  check('the hero Save button stores the building', JSON.parse(window.localStorage.getItem('nycAptWatchlist') || '[]').length === 1);
+  check('the hero Save button shows that it saved', heroSave.textContent.includes('Saved'));
+  heroSave.click();
+  check('clicking it again opens the Watchlist', doc.getElementById('tab-watchlist').classList.contains('active'));
   await wait(100);
 
   const addBtn = doc.querySelector('.add-listing-btn');
