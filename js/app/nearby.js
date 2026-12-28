@@ -111,7 +111,8 @@ function loadLeaflet(){
 // match by accident). Falls back to Nominatim if GeoSearch has nothing —
 // covers the rare case of an address on the very edge of the mapped NYC
 // planning-labs dataset, or a landmark name that GeoSearch doesn't index.
-async function geocodeAddress(address){
+// fallback:false skips Nominatim, whose limit is one request a second: use it for lists.
+async function geocodeAddress(address, {fallback = true} = {}){
   try{
     const url = `https://geosearch.planninglabs.nyc/v2/search?size=1&text=${encodeURIComponent(address)}`;
     const res = await fetch(url, {headers: {'Accept': 'application/json'}});
@@ -122,11 +123,13 @@ async function geocodeAddress(address){
         return {
           lat: Number(f.geometry.coordinates[1]),
           lon: Number(f.geometry.coordinates[0]),
-          displayName: f.properties && f.properties.label
+          displayName: f.properties && f.properties.label,
+          houseNumber: f.properties && f.properties.housenumber
         };
       }
     }
   }catch(_){ /* GeoSearch down or offline — fall through */ }
+  if(!fallback) throw new Error('Address not found');
   // Fallback: OSM Nominatim, bounded to the NYC viewbox so it doesn't return
   // a same-named street from Newark or Yonkers.
   const nurl = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
@@ -150,6 +153,18 @@ async function geocodeAddress(address){
 // key, no auth — GeoSearch is NYC Planning Labs's public API. If it's ever
 // unavailable this silently no-ops rather than blocking input.
 const _geoAcMenus = new WeakSet();
+// GeoSearch lists one building several times under different street spellings (BROADWAY and
+// B'WAY). Keep one of each, preferring the spelling the city datasets use.
+function uniqueSuggestions(feats){
+  const byAddress = new Map();
+  feats.forEach((f, i) => {
+    const {housenumber, street, borough} = f.properties;
+    const name = housenumber && street ? streetTokens(street).join(' ') : '';
+    const key = name ? `${housenumber}|${name}|${borough}`.toUpperCase() : `#${i}`;
+    if(!byAddress.has(key) || street.toUpperCase() === name) byAddress.set(key, f);
+  });
+  return [...byAddress.values()];
+}
 function attachGeoSearchAutocomplete(input, opts){
   if(!input || _geoAcMenus.has(input)) return;
   _geoAcMenus.add(input);
@@ -209,7 +224,7 @@ function attachGeoSearchAutocomplete(input, opts){
         const res = await fetch(`https://geosearch.planninglabs.nyc/v2/autocomplete?size=6&text=${encodeURIComponent(q)}`, {signal: currentController.signal});
         if(!res.ok){ hide(); return; }
         const data = await res.json();
-        feats = (data.features || []).filter(f => f.properties && f.properties.label);
+        feats = uniqueSuggestions((data.features || []).filter(f => f.properties && f.properties.label));
         if(!feats.length){ hide(); return; }
         activeIdx = -1;
         render();

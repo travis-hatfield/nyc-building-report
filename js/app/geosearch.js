@@ -17,6 +17,10 @@ const _addrInputs = [
     if(props.housenumber) document.getElementById('houseNumber').value = props.housenumber;
     if(props.street)      document.getElementById('streetName').value  = props.street;
     if(boro)              document.getElementById('borough').value     = boro;
+    if(props.housenumber && props.street && boro){
+      guessBanner.textContent = `Address: ${props.housenumber} ${props.street}, ${props.borough}. Not right? Edit it below.`;
+      addrDetails.open = false;
+    }
   }],
   ['nearbyInput', null],
   ['commuteInput', null],

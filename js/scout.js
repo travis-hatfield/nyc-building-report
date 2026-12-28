@@ -87,12 +87,11 @@
       running++;
       window.__nyc.buildingSummary(house, street)
         .then(r => summaries.set(key, r), () => summaries.set(key, "error"))
-        .finally(() => { running--; paint(key); pump(); });
+        .finally(() => { running--; paint(key); if($("scoutClean").checked) renderSoon(); pump(); });
     }
   }
 
-  function want(el){
-    const {key, house, street} = el.dataset;
+  function want({key, house, street}){
     const have = summaries.get(key);
     if(summaries.has(key) && have !== "error") return;
     summaries.set(key, null);
@@ -100,10 +99,65 @@
     pump();
   }
 
+  // Background lookups change what the filters and sorting show: redraw at most twice a second.
+  let renderTimer = null;
+  function renderSoon(){
+    if(renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = null; render(); }, 500);
+  }
+
+  // Where each building is and how long the commute takes. Looked up only when the map or
+  // the commute sort needs it, or as cards scroll into view once an anchor is saved.
+  const places = new Map(); // key -> null while loading, {lat, lon, commute}, or "error"
+  const placeQueue = [];
+  let placing = 0, anchorKey = "";
+  function locate(b){
+    if(places.has(b.key)) return;
+    places.set(b.key, null);
+    placeQueue.push(b);
+    pumpPlaces();
+  }
+  function pumpPlaces(){
+    while(placing < 3 && placeQueue.length){
+      const b = placeQueue.shift(), forAnchor = anchorKey;
+      placing++;
+      window.__nyc.locateBuilding(b.house, b.street)
+        .then(async at => ({...at, commute: await window.__nyc.commuteFromBuilding(at)}))
+        .then(p => p, () => "error")
+        .then(p => {
+          placing--;
+          if(forAnchor === anchorKey) places.set(b.key, p); // else the anchor changed: stale
+          paintCommute(b.key);
+          if($("scoutSort").value === "commute") renderSoon(); else if(mapOpen) drawPinsSoon();
+          pumpPlaces();
+        });
+    }
+  }
+  // A new commute anchor makes every estimate out of date.
+  function checkAnchor(){
+    const a = window.__nyc.commuteAnchor(), now = a ? `${a.lat},${a.lon}` : "";
+    if(now === anchorKey) return;
+    anchorKey = now;
+    places.clear();
+    placeQueue.length = 0;
+  }
+  const minutes = a => { const p = placeOf(a); return p && p.commute ? p.commute.minutes : null; };
+  const placeOf = a => { const b = building(a), p = b && places.get(b.key); return p && p !== "error" ? p : null; };
+  function commuteHtml(key){
+    const p = places.get(key);
+    return p && p.commute ? `Commute <a href="${esc(p.commute.url)}" target="_blank" rel="noopener" title="Estimate. Opens Google Maps.">${p.commute.html}</a>` : "";
+  }
+  function paintCommute(key){
+    document.querySelectorAll(".scout-commute").forEach(el => { if(el.dataset.key === key) el.innerHTML = commuteHtml(key); });
+  }
+
   function watchSummaries(){
     if(observer) observer.disconnect();
     observer = new IntersectionObserver(entries => entries.forEach(e => {
-      if(e.isIntersecting){ observer.unobserve(e.target); want(e.target); }
+      if(!e.isIntersecting) return;
+      observer.unobserve(e.target);
+      want(e.target.dataset);
+      if(anchorKey) locate({...e.target.dataset});
     }), {rootMargin: "200px"});
     document.querySelectorAll(".scout-summary").forEach(el => observer.observe(el));
   }
@@ -114,6 +168,16 @@
     return m ? {house: m[1], street: m[2]} : null;
   }
 
+  // The building a listing is in, or null when its address has no street number.
+  function building(a){
+    const split = splitAddress(a.address);
+    return split && {...split, key: `${split.house} ${split.street}`.toUpperCase()};
+  }
+  const summaryOf = a => { const b = building(a); return b && summaries.get(b.key); };
+  const isClean = a => { const s = summaryOf(a); return !!s && s !== "error" && s.open === 0; };
+  const rentHopOnly = a => /renthop only/i.test(`${a.flag || ""} ${a.notes || ""}`);
+
+  // Every filter except No open violations, which needs a city lookup per building.
   function matches(a, anyHood){
     const hood = anyHood ? "" : $("scoutHood").value, max = Number($("scoutMax").value), beds = $("scoutBeds").value;
     if(hood && a.neighborhood !== hood) return false;
@@ -122,11 +186,12 @@
     if(beds && !(beds === "2+" ? n >= 2 : n === Number(beds))) return false;
     if($("scoutCats").checked && !yes(a.cats)) return false;
     if($("scoutWD").checked && !yes(a.washerDryer)) return false;
+    if($("scoutVerified").checked && rentHopOnly(a)) return false;
     return true;
   }
 
   function card(a){
-    const split = splitAddress(a.address);
+    const split = building(a);
     const meta = [
       a.beds && `<span>${esc(a.beds)}</span>`,
       `<span><strong>${fmt(a.price)}</strong>/mo</span>`,
@@ -137,7 +202,7 @@
       yes(a.washerDryer) && "<span>Washer/dryer</span>"
     ].filter(Boolean).join("");
     const notes = [a.concession, a.priceChange, a.flag, a.notes].filter(Boolean).map(t => `<div>${esc(t)}</div>`).join("");
-    const key = split ? `${split.house} ${split.street}`.toUpperCase() : "";
+    const key = split ? split.key : "";
     const data = split ? `data-house="${esc(split.house)}" data-street="${esc(split.street)}"` : "";
     const saved = split && window.__nyc.isSaved(split.house, split.street);
     return `<div class="aff-project">
@@ -145,7 +210,8 @@
       <div class="ap-addr">${esc(a.neighborhood)}</div>
       <div class="ap-meta">${meta}${dealBadge(a)}</div>
       ${notes ? `<div class="ap-tiers">${notes}</div>` : ""}
-      ${split ? `<div class="ap-tiers scout-summary" data-key="${esc(key)}" ${data}>${esc(summaryText(summaries.get(key)))}</div>` : ""}
+      ${split ? `<div class="ap-tiers scout-summary" data-key="${esc(key)}" ${data}>${esc(summaryText(summaries.get(key)))}</div>
+      <div class="ap-tiers scout-commute" data-key="${esc(key)}">${commuteHtml(key)}</div>` : ""}
       <div class="ap-actions">
         ${split ? `<button type="button" class="scout-report" ${data}>Building report</button>` : ""}
         ${split ? `<button type="button" class="scout-save" ${data} data-price="${a.price || ""}" data-link="${esc(a.link || "")}"${saved ? " disabled" : ""}>${saved ? "✓ In Watchlist" : "Save to Watchlist"}</button>` : ""}
@@ -154,15 +220,101 @@
     </div>`;
   }
 
+  const byScore = (x, y) => (y.score || 0) - (x.score || 0) || rent(x) - rent(y);
+  const last = v => v == null || Number.isNaN(v) ? Infinity : v; // unknown sorts to the end
+  const SORTS = {
+    score: () => 0,
+    rent: a => last(rent(a)),
+    deal: a => { const t = typicalOf(a), r = rent(a); return t && r ? r - t.rent : Infinity; },
+    new: a => last(a.daysOnMarket === "" || a.daysOnMarket == null ? null : Number(a.daysOnMarket)),
+    commute: a => last(minutes(a))
+  };
+
+  // Says what the list is still waiting for or leaves out, so a short list isn't misread.
+  function noteText(pool, sort, clean){
+    const notes = [];
+    if(clean){
+      const states = pool.map(a => building(a) ? summaryOf(a) : "error");
+      const waiting = states.filter(s => s == null).length, failed = states.filter(s => s === "error").length;
+      if(waiting) notes.push(`Checking city records for ${waiting} more listing${waiting === 1 ? "" : "s"}…`);
+      if(failed) notes.push(`${failed} couldn't be checked and ${failed === 1 ? "is" : "are"} not shown.`);
+    }
+    if(sort === "commute"){
+      const waiting = pool.filter(a => { const b = building(a); return b && places.get(b.key) === null; }).length;
+      if(!anchorKey) notes.push("Save a commute anchor in Renter Tools to sort by commute.");
+      else if(waiting) notes.push(`Estimating ${waiting} more commute${waiting === 1 ? "" : "s"}…`);
+    }
+    return notes.join(" ");
+  }
+
+  let mapOpen = false, mapParts = null, pinTimer = null, shownNow = [], fittedTo = "";
+  function drawPinsSoon(){
+    if(pinTimer) return;
+    pinTimer = setTimeout(() => { pinTimer = null; drawPins(); }, 400);
+  }
+  async function toggleMap(){
+    mapOpen = !mapOpen;
+    $("scoutMap").hidden = !mapOpen;
+    $("scoutMapBtn").textContent = mapOpen ? "Hide map" : "Show map";
+    $("scoutMapBtn").setAttribute("aria-expanded", String(mapOpen));
+    if(!mapOpen) return;
+    if(!mapParts){
+      mapParts = window.__nyc.newMap($("scoutMap"));
+      mapParts.catch(() => { mapParts = null; $("scoutMap").innerHTML = '<p class="hint">The map could not load. The list below still has every listing.</p>'; });
+    }
+    render();
+  }
+  // One pin per building, labeled with its lowest rent. The view only moves when the set of
+  // listings changes, not while pins are still arriving after someone has panned the map.
+  async function drawPins(){
+    if(!mapOpen || !mapParts) return;
+    const parts = await mapParts.catch(() => null);
+    if(!parts) return;
+    const {L, map} = parts;
+    if(parts.layer) parts.layer.remove();
+    parts.layer = L.layerGroup().addTo(map);
+    const byBuilding = new Map();
+    shownNow.forEach(a => { const b = building(a); if(b && placeOf(a)){ if(!byBuilding.has(b.key)) byBuilding.set(b.key, []); byBuilding.get(b.key).push(a); } });
+    const points = [];
+    byBuilding.forEach(units => {
+      const p = placeOf(units[0]), low = Math.min(...units.map(rent).filter(Boolean));
+      points.push([p.lat, p.lon]);
+      L.marker([p.lat, p.lon], {title: units[0].address, icon: L.divIcon({className: "scout-pin", iconSize: [46, 22], iconAnchor: [23, 11],
+        html: `<span>${Number.isFinite(low) ? "$" + (low / 1000).toFixed(1) + "k" : "?"}</span>`})})
+        .bindPopup(`<b>${esc(units[0].address)}</b>` + units.map(a => `<br>${a.unit ? "#" + esc(a.unit) + " · " : ""}${esc(a.beds)} · ${fmt(rent(a))}`).join("")
+          + (p.commute ? `<br>~${p.commute.minutes} min commute` : "")).addTo(parts.layer);
+    });
+    const anchor = window.__nyc.commuteAnchor();
+    if(anchor) L.marker([anchor.lat, anchor.lon], {title: "Commute anchor", icon: L.divIcon({className: "bm-home", html: "<span>★</span>", iconSize: [26, 26], iconAnchor: [13, 13]})})
+      .bindPopup(`<b>Commute anchor</b><br>${esc(anchor.label)}`).addTo(parts.layer);
+    map.invalidateSize();
+    const wanted = shownNow.map(a => a.address).sort().join("|");
+    const waiting = shownNow.some(a => { const b = building(a); return b && places.get(b.key) === null; });
+    if(points.length && fittedTo !== wanted){
+      map.fitBounds(points, {padding: [30, 30], maxZoom: 16});
+      if(!waiting) fittedTo = wanted;
+    } else if(!points.length && !fittedTo) map.setView([40.76, -73.98], 12);
+  }
+
   function render(){
-    const shown = listings.filter(a => matches(a)).sort((x, y) => (y.score || 0) - (x.score || 0) || rent(x) - rent(y));
+    checkAnchor();
+    typicalOf = typicalRents(listings);
+    const sort = $("scoutSort").value, clean = $("scoutClean").checked;
+    const pool = listings.filter(a => matches(a));
+    if(clean) pool.forEach(a => { const b = building(a); if(b && !summaries.has(b.key)) want(b); });
+    if(mapOpen || (sort === "commute" && anchorKey)) pool.forEach(a => { const b = building(a); if(b) locate(b); });
+    const key = SORTS[sort];
+    const compare = (x, y) => { const p = key(x), q = key(y); return p === q ? byScore(x, y) : p < q ? -1 : 1; };
+    const shown = pool.filter(a => !clean || isClean(a)).sort(compare);
+    shownNow = shown;
+    $("scoutNote").textContent = noteText(pool, sort, clean);
     const found = listings.length && $("scoutMode").value === "latest" ? ` from ${listings[0].dateFound}` : "";
     $("scoutCount").textContent = listings.length ? `${shown.length} of ${listings.length} listings${found}` : "";
-    typicalOf = typicalRents(listings);
     $("scoutList").innerHTML = (listings.length ? chartHtml() : "") + (shown.length
       ? `<div class="aff-project-list">${shown.map(card).join("")}</div>`
-      : `<p class="hint">${listings.length ? "No listings match these filters." : $("scoutMode").value === "saved" ? "No saved apartments yet." : "No daily listings found."}</p>`);
+      : `<p class="hint">${listings.length ? (clean && pool.length ? "No buildings without open violations so far." : "No listings match these filters.") : $("scoutMode").value === "saved" ? "No saved apartments yet." : "No daily listings found."}</p>`);
     watchSummaries();
+    if(mapOpen) drawPins();
   }
 
   async function save(button){
@@ -218,8 +370,14 @@
     const panel = $("tab-scout");
     if(!panel) return;
     const active = () => !document.hidden && panel.classList.contains("active");
-    ["scoutHood","scoutBeds","scoutCats","scoutWD"].forEach(id => $(id).addEventListener("change", render));
+    ["scoutHood","scoutBeds","scoutCats","scoutWD","scoutSort","scoutVerified"].forEach(id => $(id).addEventListener("change", render));
     $("scoutMax").addEventListener("input", render);
+    // Turning the filter on gives buildings whose check failed another try.
+    $("scoutClean").addEventListener("change", () => {
+      summaries.forEach((v, k) => { if(v === "error") summaries.delete(k); });
+      render();
+    });
+    $("scoutMapBtn").addEventListener("click", toggleMap);
     $("scoutMode").addEventListener("change", () => load(false));
     $("scoutList").addEventListener("click", e => {
       const report = e.target.closest(".scout-report");

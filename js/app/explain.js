@@ -146,7 +146,10 @@ const DIR_MAP = {N:'NORTH', S:'SOUTH', E:'EAST', W:'WEST'};
 // (e.g. "W 113th St" -> ["WEST","113","STREET"])
 function streetTokens(input){
   if(!input) return [];
-  let s = input.toUpperCase().trim().replace(/\./g,'');
+  // City data has no apostrophes: "ST MARKS PLACE". Address suggestions also spell some
+  // streets in ways it never does: "B'WAY", "GD CONCOURSE".
+  let s = input.toUpperCase().trim().replace(/[.'’‘]/g,'')
+    .replace(/\bBWA?Y\b/g, 'BROADWAY').replace(/\b(GD|GR) CONCOURSE\b/g, 'GRAND CONCOURSE');
   let words = s.split(/\s+/).filter(Boolean);
   words = words.map((w,i) => (i===0 && DIR_MAP[w]) ? DIR_MAP[w] : w);
   words = words.map((w,i) => {

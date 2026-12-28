@@ -175,7 +175,7 @@ async function runNeighborhoodSearch(){
     // counts (feed "worst") — so a truncated result still holds the buildings each
     // ranking actually needs, rather than an arbitrary unsorted 5000.
     const groupParams = (extraWhere, countAs, order) => new URLSearchParams({
-      '$select': `housenumber,streetname,count(*) as ${countAs}`,
+      '$select': `housenumber,streetname,max(bbl) as bbl,count(*) as ${countAs}`,
       '$where': extraWhere ? `${baseWhere} AND ${extraWhere}` : baseWhere,
       '$group': 'housenumber,streetname',
       '$order': `${countAs} ${order}`,
@@ -215,7 +215,7 @@ async function runNeighborhoodSearch(){
           ${exploreGlanceHtml(list)}
           <div class="neighborhood-cols">
             <div>
-              <h3 style="margin:0 0 8px; font-size:1rem;" title="Ranked among buildings that have at least one violation on record — buildings with zero violations aren't captured by this search at all, see note above.">🏆 Best records (among buildings with violations)</h3>
+              <h3 style="margin:0 0 8px; font-size:1rem;">🏆 Best records (among buildings with violations)</h3>
               ${cleanest.map(b => buildingRowHtml(b,'good')).join('')}
             </div>
             <div>
@@ -224,7 +224,9 @@ async function runNeighborhoodSearch(){
             </div>
           </div>
           <div class="src-links"><a href="${url}" target="_blank" rel="noopener">View raw query results (JSON) ↗</a></div>
-        </div>`;
+        </div>
+        <div class="card full" id="exploreSpotless"></div>`;
+    showSpotless(matches, boro, totalRes.rows, totalRes.rows.length >= 5000);
   }catch(e){
     exploreResultsEl.innerHTML = `<div class="card"><p class="err">⚠ The violation records didn't load (${esc(e.message)}). Try the search again.</p></div>`;
   }finally{
@@ -232,6 +234,64 @@ async function runNeighborhoodSearch(){
     exploreBtn.textContent = '🗺️ Search neighborhood';
   }
 }
+// ---------- Nothing on record: city property data minus buildings with a violation ----------
+const SPOTLESS_PAGE = 10;
+const SPOTLESS_MIN_UNITS = 3; // below this HPD rarely inspects, so a blank record says little
+const MAX_LOTS = 20000;
+
+// Compares PLUTO lots with the violation rows. A lot counts as spotless only when neither
+// its tax lot (BBL) nor its address appears there; condos can be filed under another lot.
+function spotlessLots(lots, violationRows){
+  const addressKey = (house, street) => `${String(house).toUpperCase()}|${streetTokens(street).join(' ')}`;
+  const bbls = new Set(violationRows.map(r => r.bbl && String(Math.round(Number(r.bbl)))));
+  const addresses = new Set(violationRows.map(r => addressKey(r.housenumber, r.streetname)));
+  return lots.map(r => {
+    const m = /^(\d[\w-]*)\s+(.+)$/.exec((r.address || '').trim());
+    return m && {bbl: String(Math.round(Number(r.bbl))), houseNumber: m[1], street: m[2],
+      units: Number(r.unitsres) || 0, yearBuilt: Number(r.yearbuilt) || null};
+  }).filter(b => b && !bbls.has(b.bbl) && !addresses.has(addressKey(b.houseNumber, b.street)))
+    .sort((a, b) => b.units - a.units);
+}
+
+let _spotlessRun = 0;
+async function showSpotless(ntas, boro, violationRows, truncated){
+  const run = ++_spotlessRun;
+  const el = document.getElementById('exploreSpotless');
+  const head = '<h3 style="margin:0 0 8px; font-size:1rem;">✨ No violations on record</h3>';
+  if(truncated){
+    el.innerHTML = `${head}<p class="hint">Too many buildings matched to work this out. Pick one neighborhood from the list to see it.</p>`;
+    return;
+  }
+  el.innerHTML = head + loadingBlock('city property records');
+  try{
+    const boroTracts = await socrataGet('hm78-6dwm', new URLSearchParams({
+      '$select': 'boroct2020,ntaname', '$where': `boroname='${soql(BORO_NAMES[boro])}'`, '$limit': '1000'}), EXPLORE_TIMEOUT_MS);
+    // The violation data cuts names at 50 characters; this list has them in full.
+    const tracts = boroTracts.rows.filter(r => ntas.includes(String(r.ntaname).slice(0, 50)));
+    if(!tracts.length) throw new Error('no census tracts matched');
+    const lots = await socrataGet('64uk-42ks', new URLSearchParams({
+      '$select': 'bbl,address,unitsres,yearbuilt',
+      '$where': `unitsres>=${SPOTLESS_MIN_UNITS} AND bct2020 in(${tracts.map(r => `'${soql(r.boroct2020)}'`).join(',')})`,
+      '$limit': String(MAX_LOTS)}), EXPLORE_TIMEOUT_MS);
+    if(run !== _spotlessRun) return; // a newer search replaced this one
+    const list = spotlessLots(lots.rows, violationRows);
+    let shown = SPOTLESS_PAGE;
+    const draw = () => {
+      el.innerHTML = `${head}
+        <p class="hint" style="margin-top:0;"><b>${list.length.toLocaleString()}</b> of ${lots.rows.length.toLocaleString()} buildings with ${SPOTLESS_MIN_UNITS} or more apartments never appear in HPD's violation data. Largest first. New buildings have had less time to collect any, so check the year.</p>
+        ${list.slice(0, shown).map(b => `<div class="building-row" role="button" tabindex="0" data-house="${esc(b.houseNumber)}" data-street="${esc(b.street)}" data-boro="${esc(boro)}">
+          <div><div class="addr">${esc(b.houseNumber)} ${esc(titleCase(b.street))}</div>
+          <div class="meta">${b.units.toLocaleString()} apartments${b.yearBuilt ? ` · built ${b.yearBuilt}` : ''}</div></div><span>✨</span></div>`).join('')}
+        ${list.length > shown ? `<div class="actions"><button type="button" class="secondary spotless-more">Show ${Math.min(SPOTLESS_PAGE * 2, list.length - shown)} more</button></div>` : ''}
+        <div class="src-links"><a href="${lots.url}" target="_blank" rel="noopener">View property records (JSON) ↗</a></div>`;
+      el.querySelector('.spotless-more')?.addEventListener('click', () => { shown += SPOTLESS_PAGE * 2; draw(); });
+    };
+    draw();
+  }catch(e){
+    if(run === _spotlessRun) el.innerHTML = `${head}<p class="err">⚠ The city property records didn't load (${esc(e.message)}), so buildings with no violations aren't listed. Search again to retry.</p>`;
+  }
+}
+
 // Neighborhood at a glance: headline tiles plus how open violations spread across
 // buildings, so a renter sees whether trouble is everywhere or in a few addresses.
 const EXPLORE_BANDS = [

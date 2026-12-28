@@ -27,6 +27,27 @@
     return true;
   }
 
+  // Bedroom counts in any of the sources' spellings: "Studio", "1 BR", "2br",
+  // "1-Bedroom, 3-Bedroom". Empty when the source doesn't say.
+  function bedCounts(text){
+    const t = String(text || "").toLowerCase();
+    const counts = [...t.matchAll(/(\d+)\s*-?\s*(?:br|bed)/g)].map(m => Number(m[1]));
+    if(/studio/.test(t)) counts.push(0);
+    return counts;
+  }
+  // Both filters keep a listing whose borough or size is unknown: hiding it would look like
+  // there is nothing to apply for.
+  const wantedBeds = () => { const v = document.getElementById("liveBeds").value; return v === "" ? null : Number(v); };
+  function bedsMatch(text, want){
+    const counts = bedCounts(text);
+    return want == null || !counts.length || counts.some(n => want === 3 ? n >= 3 : n === want);
+  }
+  function boroughMatch(borough){
+    const want = document.getElementById("liveBorough").value, have = String(borough || "").toLowerCase();
+    return !want || !have || have === "unknown" || have === want;
+  }
+  const isFiltered = () => !!document.getElementById("liveBorough").value || wantedBeds() != null || document.getElementById("liveOnlyFit").checked;
+
   function loadProfile(){ try{ return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; }catch(e){ return {}; } }
   function saveProfile(p){ try{ localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); }catch(e){} }
 
@@ -54,7 +75,9 @@
   }
 
   function lotteryHtml(l, size, income, onlyFit){
-    const rows = l.units.map(u => ({u, f: fits(u, size, income)})).filter(x => !onlyFit || x.f !== false);
+    if(!boroughMatch(l.borough)) return "";
+    const beds = wantedBeds();
+    const rows = l.units.map(u => ({u, f: fits(u, size, income)})).filter(x => (!onlyFit || x.f !== false) && bedsMatch(x.u.unitSize, beds));
     if(!rows.length) return "";
     const badge = f => f === true ? '<span style="color:#2e9e5b">✓ fits</span>' : f === false ? '<span style="color:#c0392b">✗ out of range</span>' : '<span style="color:var(--muted)">? maybe</span>';
     const lim = u => { const r = u.limits.find(x => x.hh === size); return r ? `${fmt(r.min)} to ${fmt(r.max)}` : "set household size"; };
@@ -73,29 +96,37 @@
     const size = Number(document.getElementById("liveHH").value) || null;
     const income = Number(document.getElementById("liveIncome").value) || null;
     const onlyFit = document.getElementById("liveOnlyFit").checked;
-    const html = lotteries.map(l => lotteryHtml(l, size, income, onlyFit)).filter(Boolean).join("");
-    el.innerHTML = html ? `<div class="aff-project-list">${html}</div>` : '<p class="hint">No open lotteries match.</p>';
+    const cards = lotteries.map(l => lotteryHtml(l, size, income, onlyFit)).filter(Boolean);
+    el.innerHTML = cards.length ? `<div class="aff-project-list">${cards.join("")}</div>` : '<p class="hint">No open lotteries match these filters.</p>';
+    document.getElementById("liveStatus").textContent = `${isFiltered() ? `${cards.length} of ` : ""}${lotteries.length} open rental lotteries.${lotteriesPartial ? " Housing Connect did not return the full list, so some may be missing." : ""}`;
   }
 
   async function runLotteries(force){
     const st = document.getElementById("liveStatus");
     st.innerHTML = '<span class="loading"><span class="spinner"></span> Loading open lotteries (can take up to a minute)…</span>';
-    try{ await loadLotteries(force); st.textContent = `${lotteries.length} open rental lotteries.${lotteriesPartial ? " Housing Connect did not return the full list, so some may be missing." : ""}`; renderLotteries(); }
+    try{ await loadLotteries(force); renderLotteries(); }
     catch(e){ st.innerHTML = '<span class="err">⚠ Housing Connect is slow or unavailable. Try again later.</span>'; }
+  }
+
+  let hdcData = null;
+  function renderHdc(){
+    if(!hdcData) return;
+    const beds = wantedBeds();
+    const rows = hdcData.filter(c => boroughMatch(c.borough) && bedsMatch(c.bedrooms, beds));
+    document.getElementById("liveHdc").innerHTML = rows.length ? `<div class="aff-project-list">${rows.map(c => `<div class="aff-project">
+        <div class="ap-name">${esc(c.building)}</div>
+        <div class="ap-addr">${esc(c.address || "")} · ${esc(c.borough)}</div>
+        <div class="ap-meta"><span>${esc(c.bedrooms || "?")}</span><span>${esc(c.rentRange || "rent n/a")}</span>${c.seniors ? "<span>Seniors only</span>" : ""}${c.accessible ? `<span>${esc(c.accessible)}</span>` : ""}</div>
+        ${c.ad ? `<div class="ap-actions"><a href="${esc(c.ad)}" target="_blank" rel="noopener">Ad with income table ↗</a></div>` : ""}
+      </div>`).join("")}</div>` : `<p class="hint">${hdcData.length ? "No HDC re-rentals match these filters." : "No HDC re-rentals listed right now."}</p>`;
   }
 
   async function runHdc(){
     const el = document.getElementById("liveHdc");
     el.innerHTML = '<span class="loading"><span class="spinner"></span> Loading HDC re-rentals…</span>';
     try{
-      const data = await getJSON("/api/hdc", {}, 30000);
-      const size = Number(document.getElementById("liveHH").value) || null;
-      el.innerHTML = data.length ? `<div class="aff-project-list">${data.map(c => `<div class="aff-project">
-        <div class="ap-name">${esc(c.building)}</div>
-        <div class="ap-addr">${esc(c.address || "")} · ${esc(c.borough)}</div>
-        <div class="ap-meta"><span>${esc(c.bedrooms || "?")}</span><span>${esc(c.rentRange || "rent n/a")}</span>${c.seniors ? "<span>Seniors only</span>" : ""}${c.accessible ? `<span>${esc(c.accessible)}</span>` : ""}</div>
-        ${c.ad ? `<div class="ap-actions"><a href="${esc(c.ad)}" target="_blank" rel="noopener">Ad with income table ↗</a></div>` : ""}
-      </div>`).join("")}</div>` : '<p class="hint">No HDC re-rentals listed right now.</p>';
+      hdcData = await getJSON("/api/hdc", {}, 30000);
+      renderHdc();
     }catch(e){ el.innerHTML = '<span class="err">⚠ HDC unavailable right now.</span>'; }
   }
 
@@ -132,8 +163,9 @@
       const size = Number(document.getElementById("liveHH").value) || null;
       const income = Number(document.getElementById("liveIncome").value) || null;
       const onlyFit = document.getElementById("liveOnlyFit").checked;
+      const beds = wantedBeds();
       const rows = data.listings.filter(l => !l.seniors).map(l => ({l, f: fits({limits: l.incomeLimits || []}, size, income)}))
-        .filter(x => !onlyFit || x.f !== false);
+        .filter(x => (!onlyFit || x.f !== false) && boroughMatch(x.l.borough) && bedsMatch(x.l.unitSize, beds));
       const badge = f => f === true ? '<span style="color:#2e9e5b">✓ fits</span>' : f === false ? '<span style="color:#c0392b">✗ out of range</span>' : '<span style="color:var(--muted)">? maybe</span>';
       el.innerHTML = agentsNotes(data, rows.length) +
         (rows.length ? `<div class="aff-project-list">${rows.map(({l, f}) => {
@@ -176,8 +208,15 @@
           <select id="liveHH"><option value="">Any</option>${[1,2,3,4,5,6].map(n => `<option value="${n}"${p.hh == n ? " selected" : ""}>${n}</option>`).join("")}</select></div>
         <div class="field"><label for="liveIncome">Annual household income</label>
           <input type="number" id="liveIncome" min="0" step="1000" placeholder="e.g. 85000" value="${esc(p.income || "")}"></div>
+        <div class="field"><label for="liveBorough">Borough</label>
+          <select id="liveBorough"><option value="">All NYC</option>${["Manhattan","Brooklyn","Queens","Bronx","Staten Island"].map(b => `<option value="${b.toLowerCase()}"${p.borough === b.toLowerCase() ? " selected" : ""}>${b}</option>`).join("")}</select></div>
+      </div>
+      <div class="row3" style="margin-top:10px;">
+        <div class="field"><label for="liveBeds">Bedrooms</label>
+          <select id="liveBeds"><option value="">Any</option>${["Studio","1","2","3 or more"].map((t, n) => `<option value="${n}"${p.beds === String(n) ? " selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="field"><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="liveOnlyFit"${p.onlyFit ? " checked" : ""}> Hide out of range</label></div>
       </div>
+      <p class="hint">Filters apply to all three lists below. Listings that don't state a borough or size stay visible.</p>
       <div class="actions"><button id="liveRefresh">Refresh lotteries</button></div>
       <div id="liveStatus" class="nearby-status" style="min-height:28px"></div>
       <div id="liveLotteries" style="min-height:140px"></div>
@@ -187,10 +226,11 @@
       <div id="liveAgents" style="min-height:140px"></div>`;
     tab.insertBefore(box, tab.firstChild);
     const onChange = () => {
-      saveProfile({hh: document.getElementById("liveHH").value, income: document.getElementById("liveIncome").value, onlyFit: document.getElementById("liveOnlyFit").checked});
-      renderLotteries(); renderAgents();
+      saveProfile({hh: document.getElementById("liveHH").value, income: document.getElementById("liveIncome").value, onlyFit: document.getElementById("liveOnlyFit").checked,
+        borough: document.getElementById("liveBorough").value, beds: document.getElementById("liveBeds").value});
+      renderLotteries(); renderHdc(); renderAgents();
     };
-    ["liveHH","liveIncome","liveOnlyFit"].forEach(id => document.getElementById(id).addEventListener("change", onChange));
+    ["liveHH","liveIncome","liveOnlyFit","liveBorough","liveBeds"].forEach(id => document.getElementById(id).addEventListener("change", onChange));
     document.getElementById("liveRefresh").addEventListener("click", () => runLotteries(true));
     // Load when the tab is first opened
     const start = () => {
@@ -201,5 +241,5 @@
   }
 
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
-  window.__affLive = {fits, agentsNotes};
+  window.__affLive = {fits, agentsNotes, bedCounts};
 })();

@@ -96,7 +96,34 @@ async function saveFromScout({house, street, price, link}){
   }, ...loadWatchlist()]);
   return true;
 }
-window.__nyc = {buildingSummary, isSaved, saveFromScout};
+// Coordinates of a Scout listing, kept on this device so each building is looked up once.
+// GeoSearch answers with its nearest guess, so a different house number counts as not found.
+const SCOUT_GEO_KEY = 'nycAptScoutGeo';
+const SCOUT_GEO_MAX = 600;
+async function locateBuilding(house, street){
+  const id = watchlistId(house, street, 'MANHATTAN');
+  const load = () => { try{ return JSON.parse(localStorage.getItem(SCOUT_GEO_KEY)) || {}; }catch(_){ return {}; } };
+  const known = load()[id];
+  if(known) return {lat: known[0], lon: known[1]};
+  const hit = await geocodeAddress(`${house} ${street}, Manhattan, New York, NY`, {fallback: false});
+  if(String(hit.houseNumber || '').toUpperCase() !== String(house).toUpperCase()) throw new Error('Address not found');
+  const entries = [...Object.entries(load()), [id, [hit.lat, hit.lon]]].slice(-SCOUT_GEO_MAX);
+  try{ localStorage.setItem(SCOUT_GEO_KEY, JSON.stringify(Object.fromEntries(entries))); }catch(_){ /* storage full: look it up again next time */ }
+  return {lat: hit.lat, lon: hit.lon};
+}
+// The commute to the saved anchor: null when none is saved.
+async function commuteFromBuilding(coords){
+  const est = await commuteEstimateFor(coords);
+  return est && {minutes: est.minutes, html: commuteSummaryHtml(est), url: commuteDirectionsUrl(coords, loadCommuteAnchor())};
+}
+async function newMap(el){
+  const L = await loadLeaflet();
+  const map = L.map(el, {scrollWheelZoom: false});
+  addBaseMap(L, map);
+  return {L, map};
+}
+window.__nyc = {buildingSummary, isSaved, saveFromScout, locateBuilding, commuteFromBuilding, newMap,
+  commuteAnchor: () => { const a = loadCommuteAnchor(); return a ? {lat: a.lat, lon: a.lon, label: commuteAnchorLabel(a)} : null; }};
 
 const NOT_LOADED = '<span class="muted">Not loaded</span>';
 

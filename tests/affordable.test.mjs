@@ -69,4 +69,31 @@ assert.equal(out.body.lotteries.length, 1); assert.equal(out.body.partial, true)
 out = await callLotteries(() => null);
 assert.equal(out.status, 502); assert.equal(out.headers['Cache-Control'], 'no-store');
 
+// Borough and bedroom filters cover all three lists; unknown sizes and boroughs stay visible.
+{
+  const dom = new JSDOM('<div id="tab-affordable" class="active"></div>', { runScripts: 'outside-only', url: 'http://localhost/' });
+  const w = dom.window, $ = (id) => w.document.getElementById(id);
+  w.AbortSignal.timeout = () => undefined;
+  const lot = (name, borough, sizes) => ({ id: name, name, address: '', borough, units: sizes.map((unitSize) => ({ unitSize, rent: 1000, limits: [] })) });
+  w.fetch = async (u) => ({ ok: true, status: 200, json: async () => /hdc/.test(u)
+    ? [{ building: 'H1', borough: 'queens', bedrooms: '1-Bedroom, 3-Bedroom' }, { building: 'H2', borough: 'bronx', bedrooms: 'Studio' }]
+    : /feed/.test(u) ? { configured: true, sources: [], listings: [{ ...listing, building: 'A1', borough: 'queens', unitSize: '2br' }, { ...listing, building: 'A2', borough: 'unknown', unitSize: 'unknown' }] }
+    : { lotteries: [lot('L1', 'Queens', ['Studio', '1 BR']), lot('L2', 'Bronx', ['1 BR'])], partial: false } });
+  w.eval(js);
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+  const names = () => [...w.document.querySelectorAll('.ap-name')].map((n) => n.textContent).join();
+  const pick = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
+  assert.equal(names(), 'L1,L2,H1,H2,A1,A2');
+  pick('liveBorough', 'queens');
+  assert.equal(names(), 'L1,H1,A1,A2');
+  assert.match($('liveStatus').textContent, /1 of 2 open/);
+  pick('liveBeds', '1');
+  assert.equal(names(), 'L1,H1,A2');
+  assert.ok(!$('liveLotteries').textContent.includes('Studio'));
+  pick('liveBeds', '3');
+  assert.equal(names(), 'H1,A2');
+  assert.deepEqual([...w.__affLive.bedCounts('1-Bedroom, Studio')], [1, 0]);
+  assert.deepEqual([...w.__affLive.bedCounts('unknown')], []);
+}
+
 console.log('affordable tests passed');
