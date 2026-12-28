@@ -12,6 +12,9 @@
 // AMI (Area Median Income) tiers per HPD's own definitions — see
 // https://www.nyc.gov/site/hpd/services-and-information/area-median-income.page
 const AFFORDABLE_DATASET_ID = 'hg8x-zxpr';
+// One row per building. The whole dataset since 2015 is under 9,000 rows.
+const AFFORDABLE_ROW_LIMIT = 10000;
+const AFFORDABLE_PAGE = 60; // project cards added at a time
 const AFFORDABLE_LANDING = 'https://data.cityofnewyork.us/Housing-Development/Affordable-Housing-Production-by-Building/hg8x-zxpr';
 
 async function runAffordableSearch(){
@@ -38,7 +41,7 @@ async function runAffordableSearch(){
 
   const params = new URLSearchParams({
     '$order': 'project_start_date DESC',
-    '$limit': '100',
+    '$limit': String(AFFORDABLE_ROW_LIMIT),
     '$select': [
       'project_id','project_name','house_number','street_name','borough','postcode',
       'latitude','longitude','reporting_construction_type','project_start_date',
@@ -93,13 +96,14 @@ async function runAffordableSearch(){
       statusEl.innerHTML = `<span style="color:var(--muted);">No projects matched. Try broadening the filters.</span>`;
       return;
     }
-    statusEl.innerHTML = `<span style="color:var(--muted);">${projects.length} project${projects.length===1?'':'s'} found${projects.length===100?' (showing first 100 — narrow filters for more specific results)':''}.</span>`;
+    const capped = rows.length >= AFFORDABLE_ROW_LIMIT;
+    statusEl.innerHTML = `<span style="color:var(--muted);">${projects.length.toLocaleString()}${capped ? '+' : ''} project${projects.length===1?'':'s'} found, newest first.${capped ? ' There are more than this page can load, so narrow the filters for full totals.' : ''}</span>`;
 
     // Titlecase the ALL-CAPS project names and street names for readability
     const tc = s => String(s||'').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
     const dateStr = d => d ? new Date(d).toLocaleDateString('en-US', {year:'numeric', month:'short'}) : '—';
 
-    resultsEl.innerHTML = `${affSummaryHtml(projects)}<div class="aff-project-list">${projects.map(p => {
+    const cardHtml = p => {
         const addr = `${p.house_number || ''} ${tc(p.street_name || '')}`.trim();
         const fullAddr = `${addr}, ${p.borough}, NY${p.postcode ? ' ' + p.postcode : ''}`;
         const gmapsUrl = p.latitude && p.longitude
@@ -124,8 +128,21 @@ async function runAffordableSearch(){
             <a href="${esc(hcSearchUrl)}" target="_blank" rel="noopener">Search Housing Connect ↗</a>
           </div>
         </div>`;
-      }).join('')}</div>
+      };
+    resultsEl.innerHTML = `${affSummaryHtml(projects)}<div class="aff-project-list"></div>
+      <div class="actions"><button type="button" class="secondary aff-more"></button></div>
       <p class="hint" style="margin-top:14px;">Data: HPD Affordable Housing Production by Building (<a href="${AFFORDABLE_LANDING}" target="_blank" rel="noopener">NYC Open Data ↗</a>). Reports HPD-financed affordable units, so 100% market-rate construction isn't included here. A project appearing here doesn't guarantee a currently-open lottery — check the "Search Housing Connect" link for the building.</p>`;
+    const listEl = resultsEl.querySelector('.aff-project-list');
+    const moreBtn = resultsEl.querySelector('.aff-more');
+    let shown = 0;
+    const showMore = () => {
+      listEl.insertAdjacentHTML('beforeend', projects.slice(shown, shown + AFFORDABLE_PAGE).map(cardHtml).join(''));
+      shown = Math.min(shown + AFFORDABLE_PAGE, projects.length);
+      moreBtn.hidden = shown >= projects.length;
+      moreBtn.textContent = `Show more (${shown.toLocaleString()} of ${projects.length.toLocaleString()} shown)`;
+    };
+    moreBtn.addEventListener('click', showMore);
+    showMore();
   }catch(e){
     statusEl.innerHTML = `<span class="err">⚠ ${esc(e.message || 'Search failed')}. NYC Open Data is intermittent; try again.</span>`;
   }

@@ -3,58 +3,18 @@
 // it injects at the top of #tab-affordable.
 (function(){
   "use strict";
-  const HC_API = "https://a806-housingconnectapi.nyc.gov/HPDPublicAPI/api/";
   const HC_PAGE = id => `https://housingconnect.nyc.gov/PublicWeb/details/${id}`;
   const PROFILE_KEY = "nycAptAffordProfile";
-  const CACHE_KEY = "nycAptLotteryCache";
+  const CACHE_KEY = "nycAptLotteryCache2";
   const CACHE_MS = 30 * 60 * 1000;
-  const SIZES = {"studio":"Studio","1 bedroom":"1 BR","2 bedroom":"2 BR","3 bedroom":"3 BR"};
 
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const money = t => { const m = /\$?\s*([\d,]+(?:\.\d+)?)/.exec(t || ""); return m ? Number(m[1].replace(/,/g, "")) : null; };
-  const cells = html => [...(html || "").matchAll(/<td>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]+>/g, "").trim());
   const fmt = n => n == null ? "?" : "$" + Math.round(n).toLocaleString();
 
   async function getJSON(url, opts, ms){
     const r = await fetch(url, Object.assign({}, opts, {signal: AbortSignal.timeout(ms || 60000)}));
-    if(!r.ok) throw new Error(r.status + " from " + new URL(url).host);
+    if(!r.ok) throw new Error(r.status + " from " + url);
     return r.json();
-  }
-
-  async function openLotteries(){
-    const found = new Map();
-    const search = await getJSON(HC_API + "Lottery/SearchLotteries", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({UnitTypes:[],NearbyPlaces:[],NearbySubways:[],Amenities:[],Applied:null,HPDUserId:null,Boroughs:[],Neighborhoods:[],HouseholdSize:null,Income:"",HouseholdType:1,OwnerTypes:[],PreferanceTypes:[],LotteryTypes:[],Min:null,Max:null,RentalSubsidy:null})
-    });
-    (search.rentals || []).forEach(x => found.set(x.lotteryId, x));
-    try {
-      ((await getJSON(HC_API + "Lottery/GetLatestLotteries")) || []).forEach(x => { if(!found.has(x.lotteryId)) found.set(x.lotteryId, x); });
-    } catch(e){ /* slow and flaky; search results are enough */ }
-    return [...found.values()];
-  }
-
-  async function lotteryUnits(s){
-    const id = s.lotteryId;
-    const ad = await getJSON(HC_API + "Lottery/GetLotteryAdvertisement?lotteryId=" + id);
-    const tiers = (await getJSON(HC_API + "LotteryConfig/GetAdvertisement4Rent?lotteryid=" + id)) || [];
-    const b = (ad.lotteryBuildings || [{}])[0];
-    const units = [];
-    tiers.forEach(tier => (tier.unitTypes || []).forEach(u => {
-      const sizes = cells(u.householdSize).map(c => Number((/\d+/.exec(c) || [])[0]));
-      const ranges = cells(u.annualHouseholdIncome);
-      units.push({
-        unitSize: SIZES[(u.unitSize || "").toLowerCase()] || u.unitSize || "?",
-        rent: money(u.monthlyRent), ami: money(tier.ami),
-        limits: sizes.map((hh, i) => { const p = (ranges[i] || "").split("-"); return {hh, min: money(p[0]), max: money(p[1])}; })
-      });
-    }));
-    return {
-      id, name: (ad.lotteryName || s.lotteryName || "").trim(),
-      address: [b.address, b.city].filter(Boolean).join(", "),
-      borough: (s.borough || "").trim(), neighborhood: (s.neighborhood || "").trim(),
-      deadline: (ad.endDate || "").slice(0, 10), units
-    };
   }
 
   // true / false / null (unknown = maybe)
@@ -71,22 +31,26 @@
   function saveProfile(p){ try{ localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); }catch(e){} }
 
   let lotteries = null; // detailed, cached
+  let lotteriesPartial = false;
 
   async function loadLotteries(force){
     if(!force){
       try{
         const c = JSON.parse(localStorage.getItem(CACHE_KEY));
-        if(c && Date.now() - c.t < CACHE_MS){ lotteries = c.data; return; }
+        if(c && Date.now() - c.t < CACHE_MS){ lotteries = c.data; lotteriesPartial = false; return; }
       }catch(e){}
     }
-    const list = await openLotteries();
-    const out = [];
-    for(let i = 0; i < list.length; i += 6){
-      const batch = await Promise.allSettled(list.slice(i, i + 6).map(lotteryUnits));
-      batch.forEach(r => { if(r.status === "fulfilled") out.push(r.value); });
-    }
-    lotteries = out;
-    try{ localStorage.setItem(CACHE_KEY, JSON.stringify({t: Date.now(), data: out})); }catch(e){}
+    const data = await getJSON("/api/lotteries", {});
+    lotteries = data.lotteries;
+    lotteriesPartial = data.partial;
+    if(data.partial) return; // ask again next time instead of keeping an incomplete list
+    try{ localStorage.setItem(CACHE_KEY, JSON.stringify({t: Date.now(), data: lotteries})); }catch(e){}
+  }
+
+  function deadlineHtml(l){
+    if(l.deadline) return `<span>Deadline <strong>${esc(l.deadline)}</strong></span>`;
+    if(l.endsInDays == null) return "";
+    return `<span>Closes in <strong>${l.endsInDays} day${l.endsInDays === 1 ? "" : "s"}</strong></span>`;
   }
 
   function lotteryHtml(l, size, income, onlyFit){
@@ -97,7 +61,7 @@
     return `<div class="aff-project">
       <div class="ap-name">${esc(l.name)}</div>
       <div class="ap-addr">${esc(l.address)}${l.neighborhood ? " · " + esc(l.neighborhood) : ""}</div>
-      <div class="ap-meta"><span>${esc(l.borough)}</span>${l.deadline ? `<span>Deadline <strong>${esc(l.deadline)}</strong></span>` : ""}</div>
+      <div class="ap-meta"><span>${esc(l.borough)}</span>${deadlineHtml(l)}</div>
       <div class="ap-tiers">${rows.map(x => `<div>${esc(x.u.unitSize)} · ${fmt(x.u.rent)}/mo · ${x.u.ami || "?"}% AMI · income ${esc(lim(x.u))} ${badge(x.f)}</div>`).join("")}</div>
       <div class="ap-actions"><a href="${esc(HC_PAGE(l.id))}" target="_blank" rel="noopener">Housing Connect ↗</a></div>
     </div>`;
@@ -116,7 +80,7 @@
   async function runLotteries(force){
     const st = document.getElementById("liveStatus");
     st.innerHTML = '<span class="loading"><span class="spinner"></span> Loading open lotteries (can take up to a minute)…</span>';
-    try{ await loadLotteries(force); st.textContent = lotteries.length + " open rental lotteries."; renderLotteries(); }
+    try{ await loadLotteries(force); st.textContent = `${lotteries.length} open rental lotteries.${lotteriesPartial ? " Housing Connect did not return the full list, so some may be missing." : ""}`; renderLotteries(); }
     catch(e){ st.innerHTML = '<span class="err">⚠ Housing Connect is slow or unavailable. Try again later.</span>'; }
   }
 

@@ -17,7 +17,7 @@ async function agentsHtml(feed){
     u = String(u);
     if (u.includes('/api/affordable-feed')) return typeof feed === 'function' ? feed() : { ok: feed.status ? feed.status < 400 : true, status: feed.status || 200, json: async () => feed.body };
     if (u.includes('/api/hdc')) return { ok: true, status: 200, json: async () => [] };
-    return { ok: true, status: 200, json: async () => ({ rentals: [] }) };
+    return { ok: true, status: 200, json: async () => ({ lotteries: [], partial: false }) };
   };
   w.eval(js);
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
@@ -45,5 +45,28 @@ assert.match(h, /could not load \(Redis answered 401\)/);
 
 h = await agentsHtml(() => { throw new TypeError('Failed to fetch'); });
 assert.match(h, /could not load \(Failed to fetch\)/);
+
+// /api/lotteries: parses the city's HTML tables, survives one failing list, reports both failing.
+const { createRequire } = await import('node:module');
+const lotteries = createRequire(import.meta.url)('../api/lotteries.js');
+async function callLotteries(answer){
+  global.fetch = async (u) => { const body = answer(String(u)); return { ok: body !== null, status: body === null ? 500 : 200, json: async () => body }; };
+  const out = { headers: {} };
+  const res = { setHeader(k, v) { out.headers[k] = v; }, status(c) { out.status = c; return this; }, json(v) { out.body = v; } };
+  await lotteries({}, res);
+  return out;
+}
+const tier = { ami: '80% AMI', unitTypes: [{ unitSize: '1 Bedroom', monthlyRent: '$2,283.00', householdSize: '<tr><td>1 person</td><td>2 people</td>', annualHouseholdIncome: '<td>$84,858.00 - $95,040.00</td><td>$84,858.00 - $108,560.00</td>' }] };
+const city = (searchOk) => (u) => u.includes('SearchLotteries') ? (searchOk ? { rentals: [{ lotteryId: 1, borough: 'Brooklyn\r\n', endIn: 3 }] } : null)
+  : u.includes('GetLatestLotteries') ? [{ lotteryId: 1, borough: 'Brooklyn\r\n', endIn: 3 }]
+  : u.includes('GetLotteryAdvertisement') ? { lotteryName: 'A ', endDate: null, lotteryBuildings: [{ address: '1 Main St', city: 'Brooklyn' }] } : [tier];
+let out = await callLotteries(city(true));
+assert.equal(out.status, 200); assert.equal(out.body.partial, false); assert.equal(out.body.lotteries.length, 1);
+assert.deepEqual(out.body.lotteries[0].units, [{ unitSize: '1 BR', rent: 2283, ami: 80, limits: [{ hh: 1, min: 84858, max: 95040 }, { hh: 2, min: 84858, max: 108560 }] }]);
+assert.equal(out.body.lotteries[0].endsInDays, 3); assert.equal(out.body.lotteries[0].borough, 'Brooklyn');
+out = await callLotteries(city(false));
+assert.equal(out.body.lotteries.length, 1); assert.equal(out.body.partial, true); assert.match(out.headers['Cache-Control'], /s-maxage=120/);
+out = await callLotteries(() => null);
+assert.equal(out.status, 502); assert.equal(out.headers['Cache-Control'], 'no-store');
 
 console.log('affordable tests passed');
