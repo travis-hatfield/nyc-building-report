@@ -33,7 +33,16 @@ const DATASETS = [
     id:'eabe-havv',
     landing:'https://data.cityofnewyork.us/Housing-Development/DOB-Complaints-Received/eabe-havv',
     houseField:'house_number', streetField:'house_street', boroField:null,
-    order:'date_entered DESC', limit:200,
+    // No borough column, so 100 Broadway would mix Manhattan's and Brooklyn's records.
+    // The first digit of the BIN (and of the community board) is the borough code.
+    keepRow: (r, ctx) => {
+      const code = String(r.bin || r.community_board || '').trim()[0];
+      return !code || !BORO_CODES[ctx.borough] || code === BORO_CODES[ctx.borough];
+    },
+    // date_entered is MM/DD/YYYY text here, so the API can't order it by date: fetch
+    // more than any one address normally has and sort after the fact.
+    sortRows: (a, b) => new Date(b.date_entered) - new Date(a.date_entered),
+    order:'complaint_number DESC', limit:1000,
     render: renderDobComplaints
   },
   {
@@ -70,7 +79,25 @@ const DATASETS = [
     render: renderRodents
   },
   {
-    key:'permits', label:'Nearby Construction Permits', agency:'DOB', icon:'🏗️',
+    key:'litigation', label:'Housing Court Cases', agency:'HPD', icon:'⚖️',
+    id:'59kj-x8nc',
+    landing:'https://data.cityofnewyork.us/Housing-Development/Housing-Litigations/59kj-x8nc',
+    houseField:'housenumber', streetField:'streetname', boroField:'boroid',
+    boroTransform: b => BORO_CODES[b],
+    order:'caseopendate DESC', limit:300,
+    render: renderLitigation
+  },
+  {
+    // DOB moved filings to DOB NOW; the older dataset below leaves those jobs out.
+    key:'dobNow', label:'Construction Permits (DOB NOW)', agency:'DOB', icon:'🏗️',
+    id:'rbx6-tga4',
+    landing:'https://data.cityofnewyork.us/Housing-Development/DOB-NOW-Build-Approved-Permits/rbx6-tga4',
+    houseField:'house_no', streetField:'street_name', boroField:'upper(borough)',
+    order:'issued_date DESC', limit:300,
+    render: renderDobNowPermits
+  },
+  {
+    key:'permits', label:'Older Construction Filings', agency:'DOB', icon:'🏗️',
     id:'ic3t-wcy2',
     landing:'https://data.cityofnewyork.us/Housing-Development/DOB-Job-Application-Filings/ic3t-wcy2',
     houseField:'house__', streetField:'street_name', boroField:'borough',

@@ -1423,15 +1423,6 @@
     box-shadow:var(--shadow-elev-1);
   }
 
-  /* Scroll parallax on hero title + letter (JS toggles this via .parallax-active on <body>) */
-  body.parallax-active .report-hero .hero-title{
-    transform:translate3d(0, var(--parallax-hero, 0px), 0);
-    transition:none;
-  }
-  body.parallax-active .grade-canvas .letter-huge{
-    transform:translate3d(0, var(--parallax-letter, 0px), 0);
-    transition:none;
-  }
 
   /* =====================================================================
      QA/QC PASS: eyebrow labels, slim top-links, external-sources drawer,
@@ -2184,7 +2175,6 @@
   .grade-disc.grade-D .grade-disc-center, .grade-disc.grade-F .grade-disc-center{ background:var(--line-red); }
   .grade-disc-center .letter-huge{ color:#fff !important; line-height:1; }
   .grade-disc-center .score-line, .grade-disc-center .score-line small{ color:#fff; font-size:18px; }
-  body.parallax-active .grade-canvas .letter-huge{ transform:none; }
   #results .card:not(.case-file-card):not(.external-sources) .section-title h2{ font-size:clamp(24px, 2.8vw, 34px); }
   .grade-disc.score-gauge{ display:inline-grid; }
 
@@ -2445,3 +2435,30 @@
 .recent-example small{ font-weight:400; }
 /* Mute the OpenStreetMap background (addBaseMap in nearby.js) so the pins stand out. */
 .leaflet-tile-pane .base-tiles{ filter:grayscale(.7) brightness(1.06) contrast(.92); }
+
+/* Pinned nav: the title row scrolls away and the tabs stay (measureNav in page.js). */
+.apple-nav{ top:calc(-1 * var(--nav-hidden, 0px)); }
+#results{ scroll-margin-top:calc(var(--nav-pinned, 100px) + 12px); }
+#results [id^="sec-"], #gradeCanvas{ scroll-margin-top:calc(var(--nav-pinned, 100px) + 60px); }
+
+/* Report section links, pinned under the tabs. */
+.report-nav{
+  position:sticky; top:var(--nav-pinned, 100px); z-index:70; column-span:all;
+  display:flex; gap:4px; overflow-x:auto; scrollbar-width:none;
+  margin:0 -22px 8px; padding:8px 22px; background:var(--bg); border-bottom:1px solid var(--border);
+}
+.report-nav::-webkit-scrollbar{ display:none; }
+.report-nav a{
+  flex:none; padding:5px 10px; border-radius:999px; font-size:13px; font-weight:600;
+  color:var(--text); text-decoration:none;
+}
+.report-nav a:hover{ background:var(--panel-hi); }
+.report-nav a:focus-visible{ outline:3px solid var(--line-blue); outline-offset:-2px; }
+.rn-count:not(:empty){ margin-left:5px; padding:1px 6px; border-radius:999px; background:var(--line-red); color:#fff; font-size:11px; }
+@media (max-width:640px){ .report-nav{ margin:0 -16px 8px; padding:8px 16px; } }
+@media print{ .report-nav{ display:none; } }
+
+/* No grade: grey, so it can't be mistaken for a good or bad one. */
+.grade-disc.grade-none .grade-disc-center{ background:#6b6b6b; }
+.score-gauge.grade-none .gauge-fill{ stroke:transparent; }
+.grade-size-note{ margin:8px 0 0; font-size:13px; color:var(--muted); }

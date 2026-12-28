@@ -237,6 +237,33 @@ function getBuildingBbl(byKey){
   return null;
 }
 
+// ---------- Building facts: size and age from the city's tax lot data (PLUTO) ----------
+// PLUTO describes a lot, which can hold several buildings (a housing complex), so units
+// are averaged over them. Returns null when the lot isn't found.
+async function fetchPropertyFacts(bbl){
+  const params = new URLSearchParams({
+    '$select': 'unitsres,yearbuilt,numfloors,numbldgs', '$where': `bbl=${Number(bbl)}`, '$limit': '1'
+  });
+  const {rows} = await socrataGet('64uk-42ks', params);
+  return rows.length ? propertyFacts(rows[0]) : null;
+}
+function propertyFacts(row){
+  const n = k => Number(row[k]) || 0;
+  return {
+    units: Math.round(n('unitsres') / Math.max(1, n('numbldgs'))) || null,
+    yearBuilt: n('yearbuilt') || null, // PLUTO uses 0 for unknown
+    floors: Math.round(n('numfloors')) || null
+  };
+}
+function propertyFactsText(p){
+  if(!p) return '';
+  return [
+    p.yearBuilt && `Built ${p.yearBuilt}`,
+    p.units && `${p.units.toLocaleString()} apartment${p.units === 1 ? '' : 's'}`,
+    p.floors && `${p.floors} floor${p.floors === 1 ? '' : 's'}`
+  ].filter(Boolean).join(' · ');
+}
+
 let exemptionCodeMapPromise = null;
 function getExemptionCodeMap(){
   if(!exemptionCodeMapPromise){

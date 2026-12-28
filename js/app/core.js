@@ -4,10 +4,9 @@
 
 // Cache for storing dataset rows to avoid storing large JSON in HTML attributes
 const datasetRowsCache = {};
-// Set fresh on every runSearch() to that search's own loadDatasetSection closure
-// (which captures that search's ctx/resultsByKey) — the single delegated retry
-// click handler below always calls whichever one is current.
-let currentLoadDatasetSection = null;
+// Set by each runSearch() once its datasets settle: retries one failed dataset, then
+// refreshes the grade and summaries. The delegated Retry handler in search.js calls it.
+let retrySection = null;
 
 // Firebase auth/sync state — declared here (not in accounts.js where it's populated)
 // because persistWatchlist() reads fbUser on every call, including one that runs while
@@ -28,7 +27,7 @@ function fmtDate(d){
 }
 function isClosed(status){ return /clos/i.test(status || ''); }
 
-// ========== Year filtering & grading helpers ==========
+// ========== Year filtering helpers ==========
 function getYear(dateString){
   if(!dateString) return null;
   const dt = new Date(dateString);
@@ -91,29 +90,6 @@ function applyGlobalYearFilter(targetYear){
     sel.value = String(nextValue);
     sel.dispatchEvent(new Event('change', {bubbles:true}));
   });
-}
-
-function calculateGrade(violations){
-  // A-F grading based on total violations, open status, and severity
-  const total = violations.length;
-  const open = violations.filter(r=>r.violationstatus==='Open').length;
-  const classC = violations.filter(r=>r.class==='C').length;
-  const classB = violations.filter(r=>r.class==='B').length;
-
-  // Scoring: higher score = worse grade
-  let score = 0;
-  score += Math.min(total, 50) * 0.5; // 0-25 points for total violations (cap at 50)
-  score += open * 3; // 3 points per open violation
-  score += classC * 5; // 5 points per Class C (most serious)
-  score += classB * 2; // 2 points per Class B
-
-  // Convert score to letter grade
-  if(score === 0) return 'A';
-  if(score <= 5) return 'A';
-  if(score <= 12) return 'B';
-  if(score <= 25) return 'C';
-  if(score <= 40) return 'D';
-  return 'F';
 }
 
 // Inline form error in place of a blocking alert(): marks the field invalid,

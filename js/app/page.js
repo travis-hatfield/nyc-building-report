@@ -1,4 +1,4 @@
-// Page-level extras: footer terms link, service worker, scroll reveal, card tilt and parallax.
+// Page-level extras: footer terms link, service worker, scroll reveal, card tilt and the pinned tabs.
 // Loaded as a plain script by index.html; the order there matters (see README.md).
 "use strict";
 
@@ -59,7 +59,7 @@ if('IntersectionObserver' in window){
   document.querySelectorAll('.reveal').forEach(el => el.classList.add('in'));
 }
 
-// ---------- 3D depth: mousemove tilt on cards + scroll parallax on hero ----------
+// ---------- 3D depth: mousemove tilt on cards ----------
 // Skipped entirely on reduced-motion or on coarse pointers (touch devices,
 // where the tilt has no natural trigger and the perspective feels wrong).
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,32 +112,17 @@ if(!reduceMotion && finePointer){
   }, {passive: true});
 }
 
-if(!reduceMotion){
-  // Scroll parallax for the hero + giant grade letter. rAF-throttled and
-  // gated on presence of the hero (skipped on watchlist/tools tabs where
-  // there's no .report-hero to parallax).
-  let ticking = false;
-  function updateParallax(){
-    const y = window.scrollY;
-    // Different rates — the title moves faster than the letter beneath it,
-    // creating a subtle stacked-depth feel (Apple product-page rhythm).
-    document.body.style.setProperty('--parallax-hero',   Math.round(y * -0.18) + 'px');
-    document.body.style.setProperty('--parallax-letter', Math.round(y * -0.08) + 'px');
-    ticking = false;
-  }
-  function onScroll(){
-    if(!ticking){ requestAnimationFrame(updateParallax); ticking = true; }
-  }
-  // Enable parallax only when a hero is actually on the page
-  function armIfHero(){
-    const has = !!document.querySelector('.report-hero') || !!document.querySelector('.grade-canvas');
-    document.body.classList.toggle('parallax-active', has);
-  }
-  armIfHero();
-  window.addEventListener('scroll', onScroll, {passive: true});
-  // Re-arm whenever a search finishes (report added/removed from DOM)
-  const resultsRootParallax = document.getElementById('results');
-  if(resultsRootParallax){
-    new MutationObserver(armIfHero).observe(resultsRootParallax, {childList: true, subtree: true});
-  }
+// Only the tabs stay pinned: the nav sticks with its title row scrolled out of view.
+// --nav-pinned is what's left on screen, so jumps to a section land below it.
+function measureNav(){
+  const nav = document.querySelector('.apple-nav');
+  const tabs = nav && nav.querySelector('.tabs');
+  if(!tabs) return;
+  const hidden = tabs.offsetTop;
+  document.documentElement.style.setProperty('--nav-hidden', `${hidden}px`);
+  document.documentElement.style.setProperty('--nav-pinned', `${nav.offsetHeight - hidden}px`);
 }
+measureNav();
+window.addEventListener('load', measureNav);
+window.addEventListener('resize', measureNav);
+if('ResizeObserver' in window) new ResizeObserver(measureNav).observe(document.querySelector('.apple-nav'));

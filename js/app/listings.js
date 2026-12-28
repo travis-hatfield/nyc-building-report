@@ -596,6 +596,7 @@ function saveListing(){
 }
 
 function removeSavedListing(id){
+  recordDeletion('savedListings', id);
   persistSavedListings(loadSavedListings().filter(x => x.id !== id));
   renderSavedListings();
 }
