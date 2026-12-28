@@ -42,7 +42,7 @@
   // neighborhood, as bars. Clicking a bar filters to that neighborhood.
   function chartHtml(){
     const hood = $("scoutHood").value;
-    const pool = listings.filter(a => matches(a, true));
+    const pool = listings.filter(a => matches(a, true) && (!$("scoutClean").checked || isClean(a)));
     const byHood = new Map();
     pool.forEach(a => { if(a.neighborhood && rent(a)) { if(!byHood.has(a.neighborhood)) byHood.set(a.neighborhood, []); byHood.get(a.neighborhood).push(rent(a)); } });
     const rows = [...byHood].map(([name, rs]) => ({name, n: rs.length, med: median(rs)})).sort((x, y) => x.med - y.med);
@@ -291,7 +291,7 @@
     const wanted = shownNow.map(a => a.address).sort().join("|");
     const waiting = shownNow.some(a => { const b = building(a); return b && places.get(b.key) === null; });
     if(points.length && fittedTo !== wanted){
-      map.fitBounds(points, {padding: [30, 30], maxZoom: 16});
+      map.fitBounds(points, {padding: [24, 16], maxZoom: 16});
       if(!waiting) fittedTo = wanted;
     } else if(!points.length && !fittedTo) map.setView([40.76, -73.98], 12);
   }
@@ -301,7 +301,7 @@
     typicalOf = typicalRents(listings);
     const sort = $("scoutSort").value, clean = $("scoutClean").checked;
     const pool = listings.filter(a => matches(a));
-    if(clean) pool.forEach(a => { const b = building(a); if(b && !summaries.has(b.key)) want(b); });
+    if(clean) listings.filter(a => matches(a, true)).forEach(a => { const b = building(a); if(b && !summaries.has(b.key)) want(b); });
     if(mapOpen || (sort === "commute" && anchorKey)) pool.forEach(a => { const b = building(a); if(b) locate(b); });
     const key = SORTS[sort];
     const compare = (x, y) => { const p = key(x), q = key(y); return p === q ? byScore(x, y) : p < q ? -1 : 1; };

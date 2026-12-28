@@ -2496,7 +2496,7 @@
 .clear-list a{ font-size:13px; font-weight:400; white-space:nowrap; }
 
 /* Scout map: price pins. */
-#scoutMap{ height:380px; margin-top:12px; border-radius:12px; border:1px solid var(--border); z-index:0; }
+#scoutMap{ height:460px; margin-top:12px; border-radius:12px; border:1px solid var(--border); z-index:0; }
 @media (max-width:640px){ #scoutMap{ height:300px; } }
 .scout-pin span{ display:block; text-align:center; font:700 12px/22px Inter, sans-serif; background:var(--line-blue); color:#fff; border-radius:999px; box-shadow:0 1px 4px rgba(0,0,0,.35); }
 .scout-commute:empty{ display:none; }
