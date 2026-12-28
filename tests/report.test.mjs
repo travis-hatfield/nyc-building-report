@@ -202,6 +202,32 @@ async function testCloudMerge(){
   window.close();
 }
 
+async function testExactFirst(){
+  console.log('\nHPD complaints: exact street first');
+  const asked = [];
+  const window = newApp('http://localhost/index.html', async url => {
+    const where = new URL(String(url), 'http://localhost').searchParams.get('$where') || '';
+    if(String(url).includes('ygpa-z7cr')){
+      asked.push(where);
+      return ok(where.includes("'WEST 72 STREET'") || where.includes(' like ') ? [{complaint_id:'1'}] : []);
+    }
+    return ok([]);
+  });
+  await wait(50);
+  const run = street => window.eval(`fetchDataset(DATASETS.find(d => d.key === 'hpdComplaints'), {houseNumber:'1', streetTokens: streetTokens('${street}'), borough:'MANHATTAN'})`);
+  await run('W 72nd St');
+  check('a full street name needs only the fast query', asked.length === 1 && asked[0].includes('street_name in(') && !asked[0].includes(' like '));
+  const partial = await run('Lenox');
+  check('a partial name falls back to the wildcard query', asked.length === 3 && partial.rows.length === 1);
+  asked.length = 0;
+  await run('Riverside Drive');
+  check('a full name with no complaints skips the slow query', asked.length === 1);
+  await run('72 Street');
+  check('a numbered street without East or West still gets the wide search', asked.length === 3);
+  check('sun times are New York times', /^7:20\sAM$/.test(window.eval('fmtTime')(new window.Date('2026-12-28T12:20:00Z'))));
+  window.close();
+}
+
 async function testExploreGlance(){
   console.log('\nExplore at a glance');
   const window = newApp('http://localhost/index.html', async () => ok([]));
@@ -330,6 +356,7 @@ async function testMoveInCalculator(){
   await testGradeReasons();
   await testOutageAndRetry();
   await testCloudMerge();
+  await testExactFirst();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('Report test crashed:', e); process.exit(1); });

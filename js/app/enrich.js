@@ -517,7 +517,7 @@ function loadSunCalc(){
 }
 function fmtTime(d){
   if(!d || isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'});
+  return d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'});
 }
 function fmtHours(ms){
   const h = ms / 3600000;

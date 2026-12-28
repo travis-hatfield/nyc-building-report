@@ -146,7 +146,23 @@ function streetForms(tokens){
   return forms;
 }
 
+function isFullStreetName(tokens){
+  const type = tokens[tokens.length - 1];
+  return tokens.length > 1 && Object.values(STREET_TYPE_MAP).includes(type)
+    && !(type === 'STREET' && /^\d/.test(tokens[0]));
+}
+
 async function fetchDataset(ds, ctx){
+  // Exact street spellings answer in under a second. An incomplete name that finds nothing
+  // ("Lenox", or "72 Street" without East or West) falls back to the slow wildcard search.
+  if(ds.exactFirst && ctx.streetTokens.length){
+    const exact = await queryDataset(ds, ctx, true);
+    if(exact.rows.length || isFullStreetName(ctx.streetTokens)) return exact;
+  }
+  return queryDataset(ds, ctx, false);
+}
+
+async function queryDataset(ds, ctx, exactStreet){
   const clauses = [];
   if(ds.exactAddress && ctx.houseNumber && ctx.streetTokens.length){
     const house = ctx.houseNumber.toUpperCase();
@@ -157,7 +173,8 @@ async function fetchDataset(ds, ctx){
     clauses.push(...streetClauses(ds.streetField, ctx.streetTokens));
   } else {
     if(ds.houseField) clauses.push(`upper(${ds.houseField})='${soql(ctx.houseNumber.toUpperCase())}'`);
-    if(ds.streetField) clauses.push(...streetClauses(ds.streetField, ctx.streetTokens));
+    if(ds.streetField && exactStreet) clauses.push(`${ds.streetField} in(${streetForms(ctx.streetTokens).map(f => `'${soql(f)}'`).join(',')})`);
+    else if(ds.streetField) clauses.push(...streetClauses(ds.streetField, ctx.streetTokens));
   }
   if(ds.boroField && ctx.borough){
     const boroVal = ds.boroTransform ? ds.boroTransform(ctx.borough) : ctx.borough;

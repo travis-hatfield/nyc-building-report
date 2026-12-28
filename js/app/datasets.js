@@ -17,6 +17,7 @@ const DATASETS = [
     id:'ygpa-z7cr',
     landing:'https://data.cityofnewyork.us/Housing-Development/Housing-Maintenance-Code-Complaints-and-Problems/ygpa-z7cr',
     houseField:'house_number', streetField:'street_name', boroField:'borough',
+    exactFirst:true, // the wildcard street search often passes the 14s timeout here
     order:'received_date DESC', limit:300,
     render: renderHpdComplaints
   },
