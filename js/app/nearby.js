@@ -43,7 +43,8 @@ const OVERPASS_TAGS = {
                'nw["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]'],
   attractions:['nw["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
                'nw["amenity"="theatre"]'],
-  parks:      ['nwr["leisure"="park"]', 'way["leisure"="garden"]'],
+  // Named only: Bryant Park alone has dozens of flower beds mapped as nameless gardens.
+  parks:      ['nwr["leisure"="park"]["name"]', 'way["leisure"="garden"]["name"]'],
   laundry:    ['nw["shop"~"^(laundry|dry_cleaning)$"]'],
   // Bars, pubs and nightclubs, as in "could be loud at night", not restaurants with a bar.
   nightlife:  ['nw["amenity"~"^(bar|pub|nightclub)$"]']
