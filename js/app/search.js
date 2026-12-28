@@ -5,6 +5,9 @@
 // ---------- Main search flow ----------
 const resultsEl = document.getElementById('results');
 const searchBtn = document.getElementById('searchBtn');
+const ueInput = document.getElementById('ueInput');
+const guessBanner = document.getElementById('guessBanner');
+const addrDetails = document.getElementById('addrDetails');
 const DEFAULT_TITLE = document.title;
 let currentSearch = null; // snapshot of the most recent completed search, for "Save to Watchlist"
 
@@ -14,6 +17,11 @@ async function runSearch(){
   const borough = document.getElementById('borough').value;
   const daysOnMarket = document.getElementById('daysOnMarket').value.trim();
 
+  if(!houseNumber && !streetRaw){
+    formError(ueInput, 'Type an address or paste a listing link.');
+    return;
+  }
+  if(!houseNumber || !streetRaw || !borough) addrDetails.open = true; // the field to fix is in there
   if(!houseNumber || !streetRaw){
     formError(document.getElementById(houseNumber ? 'streetName' : 'houseNumber'), 'Enter both a house number and a street name.');
     return;
@@ -22,6 +30,10 @@ async function runSearch(){
     formError(document.getElementById('borough'), 'Pick a borough. The city datasets are split by borough.');
     return;
   }
+
+  // Show what is being searched in the one visible box, wherever the search started.
+  ueInput.value = appliedInput = `${houseNumber} ${streetRaw}, ${BORO_NAMES[borough] || borough}`;
+  guessBanner.classList.remove('show');
 
   const ctx = {houseNumber, streetTokens: streetTokens(streetRaw), borough};
   // Keep the address in the address bar, so a refresh, bookmark or copied URL
@@ -177,6 +189,8 @@ async function runSearch(){
         ${cardHead('🚩', 5, '<div class="section-title"><h2>Possible Red Flags</h2></div>')}
         <div class="body">${loadingBlock('for red flags')}</div>
       </div>
+      <!-- Record types with nothing on file, folded into one list by foldEmptySections. -->
+      <div class="card" id="sec-clear" hidden></div>
       ${DATASETS.map(ds => {
         // Violations + DOB Complaints get the "Case File" treatment: a doc-style
         // head (serif title, no emoji, tracked source tag) instead of the emoji
@@ -410,6 +424,7 @@ async function runSearch(){
     const gradeInfo = computeBuildingGrade(resultsByKey, property);
     paintGrade(gradeInfo);
     updateReportNav(resultsByKey, flags);
+    foldEmptySections(resultsByKey);
     livabilityGradeData = {gradeInfo, resultsByKey};
     maybeRenderLivabilityScore();
 
@@ -496,6 +511,37 @@ function addWorstLandlordFlag(li){
   }
 }
 
+// ---------- Clear list: record types that loaded with nothing on file ----------
+// Each would otherwise be a full card that says "none found". A section that failed to load
+// has no entry in byKey, so it keeps its own card and is never listed as clear. Permits and
+// the registration are listed apart: having none on file isn't good or bad news.
+const CLEAR_KEYS = ['violations', 'hpdComplaints', 'bedbugs', 'dobComplaints', 'threeOneOne', 'evictions', 'rodents', 'litigation'];
+const NEUTRAL_KEYS = ['registrations', 'dobNow', 'permits'];
+function foldEmptySections(byKey){
+  const card = document.getElementById('sec-clear');
+  if(!card) return;
+  const empty = ds => !!byKey[ds.key] && !byKey[ds.key].rows.length;
+  DATASETS.forEach(ds => {
+    const section = document.getElementById(`sec-${ds.key}`);
+    if(section) section.hidden = empty(ds) && (CLEAR_KEYS.includes(ds.key) || NEUTRAL_KEYS.includes(ds.key));
+  });
+  const clear = DATASETS.filter(ds => CLEAR_KEYS.includes(ds.key) && empty(ds));
+  const neutral = DATASETS.filter(ds => NEUTRAL_KEYS.includes(ds.key) && empty(ds));
+  const matched = Object.values(byKey).some(d => d.rows.length);
+  // "All Clear" over a building with other problems, or one with a failed section, would mislead.
+  const title = !matched || !clear.length ? 'Nothing on File' : clear.length === CLEAR_KEYS.length ? 'All Clear' : 'Clear on These';
+  const source = ds => `<a href="${esc(ds.landing)}" target="_blank" rel="noopener" aria-label="${esc(ds.label)} on NYC Open Data">Source ↗</a>`;
+  card.hidden = !clear.length && !neutral.length;
+  // With no record of any kind, a misspelled address is as likely as a clean building.
+  card.innerHTML = `${cardHead(matched ? '✅' : '🔍', 3, `<div class="section-title"><h2>${title}</h2></div>`)}
+    <div class="body">
+      ${matched ? (clear.length ? '<p class="hint">City records loaded and show none of these at this address:</p>' : '')
+        : '<p class="err">No city records matched this address, which can also mean it is spelled differently in the city data. Check the address before you read this as good news.</p>'}
+      ${clear.length ? `<ul class="clear-list${matched ? '' : ' unmatched'}">${clear.map(ds => `<li><span>${esc(ds.label)}</span>${source(ds)}</li>`).join('')}</ul>` : ''}
+      ${neutral.length ? `<p class="hint">Also nothing on file: ${neutral.map(ds => `${esc(ds.label)} (${source(ds)})`).join(', ')}.</p>` : ''}
+    </div>`;
+}
+
 // Paints the grade everywhere the report shows it: badge, hero line and ring.
 function paintGrade(gradeInfo){
   const {grade} = gradeInfo;
@@ -549,34 +595,41 @@ const smoothScroll = () => window.matchMedia && window.matchMedia('(prefers-redu
 // Handled here rather than by the #hash, which would replace the report's own address.
 resultsEl.addEventListener('click', e => {
   const link = e.target.closest('a[href^="#sec-"], .report-nav a');
-  const target = link && document.getElementById(link.getAttribute('href').slice(1));
+  let target = link && document.getElementById(link.getAttribute('href').slice(1));
   if(!target) return;
   e.preventDefault();
+  if(target.hidden) target = document.getElementById('sec-clear'); // folded: nothing on file
   target.scrollIntoView?.({behavior: smoothScroll(), block:'start'});
 });
 
 // ---------- Input wiring ----------
-const ueInput = document.getElementById('ueInput');
-const guessBanner = document.getElementById('guessBanner');
-
-ueInput.addEventListener('change', () => {
+// The box at the top takes a listing link or an address and fills the house number, street
+// and borough fields, which stay folded unless one is missing. appliedInput is the text those
+// fields already reflect, so a correction typed into them is not overwritten on search.
+let appliedInput = '';
+function applyInput(){
   const val = ueInput.value.trim();
-  if(!val) return;
+  if(!val || val === appliedInput) return true;
+  appliedInput = val;
   const guess = parseInput(val);
-  const applied = [];
-  if(guess.houseNumber){ document.getElementById('houseNumber').value = guess.houseNumber; applied.push('house number'); }
-  if(guess.street){ document.getElementById('streetName').value = guess.street; applied.push('street'); }
-  if(guess.borough){ document.getElementById('borough').value = guess.borough; applied.push('borough'); }
-  if(applied.length){
-    guessBanner.textContent = `Guessed ${applied.join(', ')} from your input — please double check it's correct before searching.`;
-    guessBanner.classList.add('show');
-  } else {
-    guessBanner.textContent = `Couldn't guess an address from that link — please fill in the fields manually.`;
-    guessBanner.classList.add('show');
-  }
-});
-
-searchBtn.addEventListener('click', runSearch);
+  document.getElementById('houseNumber').value = guess.houseNumber;
+  document.getElementById('streetName').value = guess.street;
+  document.getElementById('borough').value = guess.borough;
+  const found = guess.houseNumber && guess.street;
+  const complete = found && guess.borough;
+  guessBanner.textContent = complete ? `Address: ${guess.houseNumber} ${guess.street}, ${BORO_NAMES[guess.borough]}. Not right? Edit it below.`
+    : found ? 'Which borough is it in? Pick one below.'
+    : "Couldn't find an address in that. Fill in the fields below.";
+  guessBanner.classList.add('show');
+  if(!complete) addrDetails.open = true;
+  return found;
+}
+function submitSearch(){
+  if(applyInput()){ runSearch(); return; }
+  formError(document.getElementById('houseNumber'), 'Enter the house number and street.');
+}
+ueInput.addEventListener('change', applyInput);
+searchBtn.addEventListener('click', submitSearch);
 
 // ---------- Shareable report links ----------
 function reportQuery(houseNumber, street, borough){
@@ -668,12 +721,18 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   ueInput.value=''; document.getElementById('houseNumber').value='';
   document.getElementById('streetName').value=''; document.getElementById('borough').value='';
   document.getElementById('daysOnMarket').value='';
+  appliedInput = ''; addrDetails.open = false;
   guessBanner.classList.remove('show');
   resultsEl.classList.remove('show'); resultsEl.innerHTML='';
   try{ history.replaceState(null, '', location.pathname); }catch(_){}
   document.title = DEFAULT_TITLE;
 });
-ueInput.addEventListener('keydown', e => { if(e.key==='Enter') runSearch(); });
+// Enter on a highlighted suggestion picks it (nearby.js) instead of searching.
+ueInput.addEventListener('keydown', e => {
+  if(e.key !== 'Enter' || ueInput.getAttribute('aria-activedescendant')) return;
+  ueInput.blur(); // closes the suggestions
+  submitSearch();
+});
 
 // ---------- Stat-card drill-down: click a stat to filter the table rows below it ----------
 function applyStatFilter(card){

@@ -359,7 +359,7 @@ async function testNearbyStripsUnitSuffixBeforeGeocoding(){
 function testBaseMap(){
   console.log('\nMaps: background tiles need no API key');
   const code = ['nearby', 'watchlist', 'blockmap'].map(f => readFileSync(join(__dirname, '..', 'js', 'app', f + '.js'), 'utf8')).join('\n');
-  check('every map uses the shared OpenStreetMap background', (code.match(/addBaseMap\(L, \w+\);/g) || []).length === 3 && !/cartocdn/.test(code));
+  check('every map uses the shared OpenStreetMap background', (code.match(/addBaseMap\(L, \w+\);/g) || []).length === 4 && !/cartocdn/.test(code));
 }
 
 async function testWatchlistListingScraper(){
@@ -761,14 +761,22 @@ async function testScoutFlow(){
 async function testExploreFlow(){
   console.log('\nExplore a Neighborhood: match, rank and open a building');
   const queries = [];
+  let lotQuery = '';
   const window = newApp(() => async (url) => {
     const u = decoded(url);
+    if(u.includes('hm78-6dwm')) return json([{boroct2020:'1012100', ntaname:"Hell's Kitchen"}, {boroct2020:'1000100', ntaname:'Inwood'}]);
+    if(u.includes('64uk-42ks')){ lotQuery = u; return json([
+      {bbl:'1010000001.00000000', address:'500 WEST 52 STREET', unitsres:'50', yearbuilt:'1930'}, // same tax lot as a violation
+      {bbl:'1010007501.00000000', address:'410 WEST 46 STREET', unitsres:'40', yearbuilt:'1930'}, // condo lot, same address
+      {bbl:'1010000003.00000000', address:'600 WEST 50 STREET', unitsres:'20', yearbuilt:'2020'},
+      {bbl:'1010000004.00000000', address:'602 WEST 50 STREET', unitsres:'90', yearbuilt:'0'}
+    ]); }
     if(!u.includes('wvxf-dwi5')) return json([]);
     queries.push(u);
     if(u.includes('as classc')) return json([{housenumber:'500', streetname:'WEST 52 STREET', classc:'3'}]);
     if(u.includes('as open')) return json([{housenumber:'500', streetname:'WEST 52 STREET', open:'7'}, {housenumber:'410', streetname:'WEST 46 STREET', open:'1'}]);
     if(u.includes('as total')) return json([
-      {housenumber:'500', streetname:'WEST 52 STREET', total:'40'},
+      {housenumber:'500', streetname:'WEST 52 STREET', bbl:'1010000001', total:'40'},
       {housenumber:'410', streetname:'WEST 46 STREET', total:'6'},
       {housenumber:'301', streetname:'WEST 48 STREET', total:'2'}
     ]);
@@ -796,6 +804,11 @@ async function testExploreFlow(){
   check('most serious list puts Class C violations first', addrs(cols[1])[0] === '500 West 52 Street' && addrs(cols[1]).length === 2);
   check('building count is shown', doc.getElementById('exploreResults').textContent.includes('3 buildings with a violation on record'));
   check('search button is re-enabled', !doc.getElementById('exploreBtn').disabled);
+
+  await until(() => doc.querySelector('#exploreSpotless .building-row'));
+  check('buildings with no violations come from property data, by tax lot and address, largest first',
+    addrs(doc.getElementById('exploreSpotless')).join() === '602 West 50 Street,600 West 50 Street');
+  check('only this neighborhood\'s census tracts are asked for', lotQuery.includes("in('1012100')"));
 
   const row = cols[1].querySelector('.building-row');
   row.focus();
@@ -895,6 +908,7 @@ async function testAddressAutocompleteAria(){
   const input = doc.getElementById('ueInput');
   check('input is a combobox tied to its list', input.getAttribute('role') === 'combobox'
     && doc.getElementById(input.getAttribute('aria-controls'))?.getAttribute('role') === 'listbox');
+  input.focus();
   input.value = '250 west 9';
   input.dispatchEvent(new window.Event('input'));
   await until(() => input.getAttribute('aria-expanded') === 'true');
@@ -905,6 +919,146 @@ async function testAddressAutocompleteAria(){
   check('arrow keys move the active option', active?.textContent.includes('97 Street') && active.getAttribute('aria-selected') === 'true');
   key('Enter');
   check('Enter picks it and fills the form', doc.getElementById('streetName').value === 'West 97 Street' && input.getAttribute('aria-expanded') === 'false');
+  window.close();
+}
+
+// The one box fills the address fields itself, so the first Enter must search.
+async function testSmartAddressBox(){
+  console.log('\nCheck an Address: one box takes an address or a link');
+  const window = newApp(() => async (url) => String(url).includes('geosearch') ? json({features:[
+    {properties:{label:"3440 B'WAY, New York, NY, USA", layer:'address', housenumber:'3440', street:"B'WAY", borough:'Manhattan'}},
+    {properties:{label:'3440 BROADWAY, New York, NY, USA', layer:'address', housenumber:'3440', street:'BROADWAY', borough:'Manhattan'}}
+  ]}) : json([]));
+  await wait(100);
+  const doc = window.document, box = doc.getElementById('ueInput'), details = doc.getElementById('addrDetails');
+  const parse = window.eval('parseInput');
+  const parsed = t => { const g = parse(t); return `${g.houseNumber}|${g.street}|${g.borough}`; };
+  check('a full mailing address gives its borough', parsed('100 Sterling Place, Brooklyn, NY 11217, USA') === '100|Sterling Place|BROOKLYN');
+  check('New York, NY, USA is Manhattan', parsed('3440 Broadway, New York, NY, USA') === '3440|Broadway|MANHATTAN');
+  check('the apartment is dropped', parsed('241 West 113th Street Apt 4B, Manhattan') === '241|West 113th Street|MANHATTAN');
+  check('a street named after a borough keeps its name', parsed('200 New York Avenue, Brooklyn') === '200|New York Avenue|BROOKLYN');
+  const strip = window.eval('stripUnitSuffix');
+  check('Sterling and Steinway are not read as suite numbers', strip('31 Steinway Street, Queens') === '31 Steinway Street, Queens' && strip('5 Main Street Unit 12') === '5 Main Street');
+
+  const tokens = t => window.eval('streetTokens')(t).join(' ');
+  check('suggestion spellings turn into the city ones', tokens("B'WAY") === 'BROADWAY' && tokens('GD CONCOURSE') === 'GRAND CONCOURSE' && tokens("ST MARK'S PLACE") === 'ST MARKS PLACE');
+  let asked = '';
+  const realFetch = window.fetch;
+  window.fetch = async url => { asked = String(url); return json({features:[{geometry:{coordinates:[-73.97, 40.75]}, properties:{label:'x'}}]}); };
+  const geocode = window.eval('geocodeAddress');
+  await geocode('Grand Central');
+  check('a place name is looked up by name', asked.includes('/v2/autocomplete?'));
+  await geocode('350 5th Avenue');
+  check('a street address uses the address search', asked.includes('/v2/search?'));
+  window.fetch = realFetch;
+
+  box.focus();
+  box.value = '3440 broadway';
+  box.dispatchEvent(new window.Event('input'));
+  await until(() => box.getAttribute('aria-expanded') === 'true');
+  const options = [...doc.querySelectorAll('[role="option"]')];
+  check('one building is suggested once, in the city spelling', options.length === 1 && options[0].textContent.includes('BROADWAY'));
+
+  const enter = () => box.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  box.value = '3440 Broadway';
+  enter();
+  check('a missing borough opens the fields and asks for it', details.open && !!doc.getElementById('borough-error'));
+  box.value = 'https://streeteasy.com/listing/nothing';
+  enter();
+  check('a link with no address says so', !!doc.getElementById('houseNumber-error') && doc.getElementById('houseNumber').value === '');
+  box.value = '3440 Broadway, Manhattan';
+  enter();
+  check('the first Enter runs the search', doc.querySelector('.hero-title')?.textContent === '3440 Broadway.');
+  await until(() => !doc.getElementById('searchBtn').disabled);
+  doc.getElementById('houseNumber').value = '3450';
+  doc.getElementById('searchBtn').click();
+  check('a corrected field is searched, not the old text', doc.querySelector('.hero-title').textContent === '3450 Broadway.' && box.value === '3450 Broadway, Manhattan');
+  await until(() => !doc.getElementById('searchBtn').disabled);
+  doc.getElementById('clearBtn').click();
+  doc.getElementById('searchBtn').click();
+  check('an empty form points at the box', !!doc.getElementById('ueInput-error'));
+  window.close();
+}
+
+async function testAllClear(){
+  console.log('\nReport: sections with nothing on file fold into one list');
+  let records = true;
+  const window = newApp(() => async (url) => {
+    const u = String(url);
+    if(u.includes('wvxf-dwi5') && records) return json([{violationid:'1', violationstatus:'Open', class:'B', novissueddate:'2024-01-01'}]);
+    if(u.includes('6z8x-wfk4')) return {ok:false, status:500, json: async () => ({})}; // evictions
+    return json([]);
+  });
+  await wait(100);
+  const doc = window.document, card = () => doc.getElementById('sec-clear');
+  const run = async house => {
+    doc.getElementById('houseNumber').value = house;
+    doc.getElementById('streetName').value = 'West 96 Street';
+    doc.getElementById('borough').value = 'MANHATTAN';
+    doc.getElementById('searchBtn').click();
+    await until(() => !doc.getElementById('searchBtn').disabled, 1000);
+  };
+  await run('250');
+  const listed = () => [...doc.querySelectorAll('.clear-list span')].map(s => s.textContent);
+  check('empty record types are listed once and their cards hidden', listed().includes('Bedbug Filings') && doc.getElementById('sec-bedbugs').hidden && card().textContent.includes('Clear on These'));
+  check('a section with records keeps its card', !doc.getElementById('sec-violations').hidden && !listed().includes('HPD Housing Code Violations'));
+  check('a section that failed to load is not called clear', !doc.getElementById('sec-evictions').hidden && !listed().some(l => /Eviction/.test(l)));
+  check('no permits on file is not listed as good news', !listed().some(l => /Permit|Filings$/.test(l) && !/Bedbug/.test(l)) && card().textContent.includes('Also nothing on file'));
+  check('a building with other problems is not headed All Clear', !card().textContent.includes('All Clear'));
+  records = false;
+  await run('252');
+  check('an address with no records at all is not called clear', card().textContent.includes('Nothing on File') && card().textContent.includes('spelled differently'));
+  window.close();
+}
+
+async function testScoutSortAndMap(){
+  console.log('\nScout: sorting, clean buildings, RentHop-only and commute');
+  const L = (address, price, days, score, flag = '') => ({address, unit:'1', neighborhood:'Chelsea', beds:'1BR', price, netEffective:price, score, daysOnMarket:days, flag, dateFound:'Dec 28, 2026'});
+  const listings = [L('10 West 20th Street', 3500, '9', 50), L('20 West 21st Street', 3000, '4', 40), L('30 West 22nd Street', 4000, '0', 30, 'RentHop only: verify'), L('40 West 23rd Street', 3600, '', 20)];
+  const lats = {10: 40.80, 20: 40.76, 30: 40.751, 40: null};
+  const geocoded = [];
+  const window = newApp(() => async (url) => {
+    const u = decoded(url);
+    if(u.startsWith('/api/scout')) return json(listings);
+    if(u.includes('geosearch')){
+      const house = /text=(\d+)/.exec(u)[1];
+      geocoded.push(house);
+      return json({features:[{geometry:{coordinates:[-73.99, lats[house] || 40.7]}, properties:{label:'x', housenumber: lats[house] ? house : '999'}}]});
+    }
+    if(u.includes('wvxf-dwi5') && u.includes('$group=class')){
+      if(u.includes("housenumber='30'")) return {ok:false, status:400, json: async () => ({})};
+      return json(u.includes("housenumber='20'") ? [{class:'C', n:'2'}] : []);
+    }
+    return json([]);
+  }, {scripts: ['js/scout.js'], beforeParse(w){
+    w.localStorage.setItem('nycAptCommuteAnchor', JSON.stringify({address:'Work', lat:40.75, lon:-73.99}));
+    w.IntersectionObserver = class { observe(){} unobserve(){} disconnect(){} };
+  }});
+  await wait(100);
+  const doc = window.document, $ = id => doc.getElementById(id);
+  doc.querySelector('[data-tab="scout"]').click();
+  await until(() => doc.querySelectorAll('#scoutList .aff-project').length === 4);
+  const houses = () => [...doc.querySelectorAll('#scoutList .ap-name')].map(n => n.textContent.split(' ')[0]).join();
+  const pick = (id, value) => { if(typeof value === 'boolean') $(id).checked = value; else $(id).value = value; $(id).dispatchEvent(new window.Event('change')); };
+  pick('scoutSort', 'rent');
+  check('lowest rent first', houses() === '20,10,40,30');
+  pick('scoutSort', 'new');
+  check('newest first, unknown age last', houses() === '30,20,10,40');
+  pick('scoutSort', 'deal');
+  check('most below typical first', houses().startsWith('20,10'));
+  check('nothing is geocoded until the map or commute sort needs it', geocoded.length === 0);
+  pick('scoutSort', 'commute');
+  await until(() => $('scoutNote').textContent === '' && houses() === '30,20,10,40');
+  check('shortest commute first, unknown address last', houses() === '30,20,10,40');
+  check('cards show the commute', doc.querySelector('.scout-commute').textContent.includes('min'));
+  pick('scoutSort', 'score');
+  pick('scoutVerified', true);
+  check('RentHop-only listings can be hidden', houses() === '10,20,40');
+  pick('scoutVerified', false);
+  pick('scoutClean', true);
+  await until(() => houses() === '10,40' && !/Checking/.test($('scoutNote').textContent));
+  check('No open violations keeps only buildings that were checked and clean', houses() === '10,40');
+  check('and says one could not be checked', $('scoutNote').textContent.includes("1 couldn't be checked"));
   window.close();
 }
 
@@ -959,6 +1113,9 @@ async function testInlineFormErrors(){
   await testDeepLinkToLazyTab();
   await testAddressAutocompleteAria();
   await testInlineFormErrors();
+  await testSmartAddressBox();
+  await testAllClear();
+  await testScoutSortAndMap();
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

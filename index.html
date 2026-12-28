@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=e3f80d91">
+<link rel="stylesheet" href="/css/styles.css?v=b1365d3f">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -34,32 +34,32 @@
      instead of waiting until the parser reaches the bottom of <body> the way
      the old inline placement did. Same execution order, faster start. -->
 <script src="/js/app/core.js?v=13e4f64f" defer></script>
-<script src="/js/app/explain.js?v=121b00a7" defer></script>
-<script src="/js/app/address.js?v=a305d942" defer></script>
+<script src="/js/app/explain.js?v=9c1e9e1d" defer></script>
+<script src="/js/app/address.js?v=520e0a00" defer></script>
 <script src="/js/app/socrata.js?v=56265b11" defer></script>
 <script src="/js/app/render.js?v=0d725cce" defer></script>
 <script src="/js/app/trends.js?v=eebb1ccb" defer></script>
 <script src="/js/app/datasets.js?v=e2cc23a3" defer></script>
 <script src="/js/app/enrich.js?v=fe3a0efc" defer></script>
 <script src="/js/app/scores.js?v=f776f12c" defer></script>
-<script src="/js/app/search.js?v=857f1a35" defer></script>
+<script src="/js/app/search.js?v=e1e25e1b" defer></script>
 <script src="/js/app/recent.js?v=a049060c" defer></script>
 <script src="/js/app/peers.js?v=977498f4" defer></script>
 <script src="/js/app/commute.js?v=6cfadc28" defer></script>
 <script src="/js/app/tabs.js?v=d775cb6e" defer></script>
-<script src="/js/app/watchlist.js?v=ddd90904" defer></script>
+<script src="/js/app/watchlist.js?v=23601eb8" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
 <script src="/js/app/renter-tools.js?v=9f6272de" defer></script>
 <script src="/js/app/listings.js?v=4febadda" defer></script>
-<script src="/js/app/nearby.js?v=07d53a48" defer></script>
+<script src="/js/app/nearby.js?v=2fcb824f" defer></script>
 <script src="/js/app/affordable.js?v=f86a4907" defer></script>
 <script src="/js/app/blockmap.js?v=f78ce3ca" defer></script>
-<script src="/js/app/explore.js?v=7e62cbb9" defer></script>
+<script src="/js/app/explore.js?v=c36b19c4" defer></script>
 <script src="/js/app/accounts.js?v=53444ab8" defer></script>
 <script src="/js/app/page.js?v=85213484" defer></script>
-<script src="/js/app/geosearch.js?v=1e4e70f9" defer></script>
-<script src="/js/affordable-live.js?v=ed51d89a" defer></script>
-<script src="/js/scout.js?v=93ac05f6" defer></script>
+<script src="/js/app/geosearch.js?v=3acad0cb" defer></script>
+<script src="/js/affordable-live.js?v=afe3162c" defer></script>
+<script src="/js/scout.js?v=e31af028" defer></script>
 <script src="/js/planner-engine.js?v=48213a78" defer></script>
 <script src="/js/planner.js?v=64dcd4b5" defer></script>
 
@@ -145,12 +145,14 @@
     <div class="card">
       <div class="row">
         <div class="field">
-          <label for="ueInput">Listing link (StreetEasy, OpenIgloo…) or address</label>
-          <input type="text" id="ueInput" placeholder="Paste a StreetEasy or OpenIgloo link, or type 123 West 45 Street, Manhattan" autocomplete="off">
+          <label for="ueInput">Address or listing link</label>
+          <input type="text" id="ueInput" placeholder="123 West 45 Street, Manhattan, or a StreetEasy link" autocomplete="off">
         </div>
       </div>
-      <div class="guess-banner" id="guessBanner"></div>
+      <div class="guess-banner" id="guessBanner" role="status"></div>
 
+      <details class="how" id="addrDetails">
+        <summary>Edit address or add days on market</summary>
       <div class="row3" style="margin-top:16px;">
         <div class="field">
           <label for="houseNumber">House number</label>
@@ -172,15 +174,18 @@
           </select>
         </div>
       </div>
-      <p class="hint">This tool can only guess the address from the link's text — it can't open StreetEasy pages directly (they block automated access). Please confirm the fields above before searching.</p>
-
-      <div class="row" style="margin-top:14px; max-width:260px;">
-        <div class="field">
-          <label for="daysOnMarket">Days on market (optional)</label>
-          <input type="number" id="daysOnMarket" min="0" placeholder="e.g. 75">
+        <div class="row" style="margin-top:14px; max-width:260px;">
+          <div class="field">
+            <label for="daysOnMarket">Days on market (optional)</label>
+            <input type="number" id="daysOnMarket" min="0" placeholder="e.g. 75">
+          </div>
         </div>
-      </div>
-      <p class="hint">StreetEasy shows this on the listing page. A long time on market doesn't always mean something's wrong, but paired with real violations or complaints below, it's worth a second look.</p>
+      </details>
+      <details class="how">
+        <summary>How this works</summary>
+        <p class="hint">A pasted link is only read for the address in its text. This site can't open StreetEasy pages, because they block automated access, so check the address before you search.</p>
+        <p class="hint">StreetEasy shows days on market on the listing page. A long time doesn't always mean something is wrong, but paired with violations or complaints in the report it's worth a second look.</p>
+      </details>
 
       <div class="actions">
         <button id="searchBtn">Search public records</button>
@@ -196,7 +201,7 @@
   <div id="tab-nearby" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-nearby" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>What's Nearby</h2></div>
-      <p class="hint">Paste a StreetEasy/OpenIgloo URL or type an address to see the neighborhood on a map with transit, coffee, groceries, and attractions within walking distance. All map data comes from OpenStreetMap — no listings sites involved.</p>
+      <p class="hint">See transit, coffee, groceries and attractions within walking distance on a map. Map data comes from OpenStreetMap.</p>
       <div class="row" style="margin-top:14px;">
         <div class="field">
           <label for="nearbyInput">Listing link or address</label>
@@ -256,7 +261,22 @@
         <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutCats"> Cats OK</label></div>
         <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutWD"> Washer/dryer in unit</label></div>
       </div>
+      <div class="row3" style="margin-top:10px;">
+        <div class="field"><label for="scoutSort">Sort by</label>
+          <select id="scoutSort">
+            <option value="score">Best match</option>
+            <option value="rent">Lowest rent</option>
+            <option value="deal">Most below typical rent</option>
+            <option value="new">Newest</option>
+            <option value="commute">Shortest commute</option>
+          </select></div>
+        <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutClean"> No open violations</label></div>
+        <div class="field"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="scoutVerified"> Hide RentHop-only listings</label></div>
+      </div>
+      <div class="actions"><button type="button" class="secondary" id="scoutMapBtn" aria-expanded="false" aria-controls="scoutMap">Show map</button></div>
+      <div id="scoutMap" hidden></div>
       <p class="hint" id="scoutCount" aria-live="polite"></p>
+      <p class="hint" id="scoutNote"></p>
       <div id="scoutList"></div>
     </div>
   </div>
@@ -264,7 +284,7 @@
   <div id="tab-affordable" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-affordable" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Affordable Housing Projects</h2></div>
-      <p class="hint">Browse affordable housing projects built or preserved by HPD across NYC — filter by borough, unit size, and income tier. <strong>The projects below are the affordable housing supply; open lotteries are listed in the card above.</strong> To apply, use <a href="https://housingconnect.nyc.gov/PublicWeb/" target="_blank" rel="noopener">NYC Housing Connect ↗</a> — that's where open lotteries and their application deadlines live.</p>
+      <p class="hint">Projects built or preserved by HPD. Open lotteries are in the card above; apply on <a href="https://housingconnect.nyc.gov/PublicWeb/" target="_blank" rel="noopener">NYC Housing Connect ↗</a>.</p>
       <div class="row3" style="margin-top:14px;">
         <div class="field">
           <label for="affBorough">Borough</label>
@@ -311,7 +331,10 @@
           </select>
         </div>
       </div>
-      <p class="hint" style="margin-top:8px;">Area Median Income (AMI) tiers set eligibility — a household of 4 at 80% AMI in NYC is roughly $130K/year; 30% AMI is roughly $49K. Each project reports how many units it dedicates to each tier — a project with 100 "extremely low" units means it must rent 100 apartments only to eligible low-income households.</p>
+      <details class="how">
+        <summary>What the income tiers mean</summary>
+        <p class="hint">Tiers are based on Area Median Income (AMI). A household of 4 at 80% AMI in NYC earns roughly $130K a year; 30% AMI is roughly $49K. Each project lists how many apartments it sets aside for each tier.</p>
+      </details>
       <div class="actions">
         <button id="affSearchBtn">Search projects</button>
       </div>
@@ -339,7 +362,11 @@
           </select>
         </div>
       </div>
-      <p class="hint">Matched against NYC Planning's neighborhood names (Neighborhood Tabulation Areas) in HPD's violation data — try the name as it'd appear on a city map. <strong>Important limitation:</strong> this can only rank buildings that already have at least one violation on record in HPD's data — there's no reliable public dataset of "every residential building in this neighborhood" to cross-reference against, so a building with a genuinely spotless record never appears here at all, even in "Fewest open violations." If a specific candidate matters to you, always run it through <a href="#" data-tab-link="check">Check an Address</a> directly — that's the only way to see a true zero-violation result.</p>
+      <details class="how">
+        <summary>How this works</summary>
+        <p class="hint">Names are matched against NYC Planning's neighborhood names, as used in HPD's violation data. Buildings with violations are ranked from those records.</p>
+        <p class="hint">Buildings with nothing on record come from the city's property data (PLUTO): lots with 3 or more apartments that HPD's violation data never mentions. Addresses can differ between the two, so run <a href="#" data-tab-link="check">Check an Address</a> on any building you like before you count on it.</p>
+      </details>
       <div class="actions">
         <button id="exploreBtn">Search neighborhood</button>
       </div>
@@ -355,7 +382,11 @@
   <div id="tab-listings" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-listings" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Search NYC Listings</h2></div>
-      <p class="hint">This form fills in your criteria across several listing sites and opens each in a new tab — we can't pull listings inline (those sites block automated access), but StreetEasy in particular lets us sort by "newest listed" via URL, so the most recently posted matches come first. Filter support varies by site; if a page looks unfiltered, adjust it there.</p>
+      <p class="hint">Set your criteria once and open the same search on several listing sites.</p>
+      <details class="how">
+        <summary>How this works</summary>
+        <p class="hint">Each site opens in a new tab, because listing sites block automated access. StreetEasy opens sorted by newest listed. Filter support varies by site, so if a page looks unfiltered, adjust it there.</p>
+      </details>
 
       <div class="row3" style="margin-top:14px;">
         <div class="field">

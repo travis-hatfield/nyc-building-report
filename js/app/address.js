@@ -7,9 +7,10 @@
 // "Suite 200") from an address string before it goes to a geocoder that
 // only knows street-level addresses. Handles the designator appearing
 // either mid-string (before a trailing ", New York, NY") or at the very end.
+// A separator is required after the word, so Sterling Place and Steinway Street survive.
 function stripUnitSuffix(address){
   return address
-    .replace(/,?\s*\b(apt|apartment|unit|ste|suite)\.?\s*#?\s*[\w-]+/gi, '')
+    .replace(/,?\s*\b(apt|apartment|unit|ste|suite)(?:\.?\s*#\s*|\.\s*|\s+|(?=\d))[\w-]+/gi, '')
     .replace(/,?\s*#\s*[\w-]+/g, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+,/g, ',')
@@ -96,13 +97,14 @@ function parseInput(raw){
     const m = raw.match(/^\s*(\d+[A-Za-z]?(?:-\d+)?)\s+(.+)$/);
     if(m){
       guess.houseNumber = m[1].toUpperCase();
-      let rest = m[2];
-      const boroMatch = rest.match(/,?\s*(manhattan|brooklyn|bronx|queens|staten island|new york,?\s*ny)\s*$/i);
+      // Drop what follows the borough in a full mailing address: "Brooklyn, NY 11215, USA".
+      let rest = stripUnitSuffix(m[2]).replace(/,?\s*(usa|united states)\s*$/i, '').replace(/,?\s+\d{5}(-\d{4})?\s*$/, '');
+      const boroMatch = rest.match(/,?\s*\b(manhattan|brooklyn|(?:the )?bronx|queens|staten island|new york)(?:,?\s*(?:new york|ny))*\s*$/i);
       if(boroMatch){
         rest = rest.slice(0, boroMatch.index);
         const bt = boroMatch[1].toLowerCase();
         if(bt.startsWith('brooklyn')) guess.borough='BROOKLYN';
-        else if(bt.startsWith('bronx')) guess.borough='BRONX';
+        else if(bt.endsWith('bronx')) guess.borough='BRONX';
         else if(bt.startsWith('queens')) guess.borough='QUEENS';
         else if(bt.startsWith('staten')) guess.borough='STATEN ISLAND';
         else guess.borough='MANHATTAN';

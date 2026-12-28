@@ -2479,3 +2479,24 @@
   .tab-short{ display:inline; }
   .tabs{ justify-content:center; }
 }
+
+/* Folded explanations and extra form fields. */
+.how{ margin-top:12px; }
+.how > summary{ cursor:pointer; font-size:13px; font-weight:600; color:var(--muted); padding:6px 0; }
+.how > summary:hover{ color:var(--text); }
+.how[open] > summary{ color:var(--text); }
+
+/* All Clear list in a report. */
+#results.show .card[hidden]{ display:none !important; }
+.clear-list{ list-style:none; margin:10px 0 0; padding:0; }
+.clear-list li{ display:flex; gap:8px; align-items:baseline; padding:7px 0; border-top:1px solid var(--border); font-weight:600; }
+.clear-list li::before{ content:"✓"; color:var(--line-green); font-weight:800; }
+.clear-list.unmatched li::before{ content:"?"; color:var(--muted); }
+.clear-list li span{ flex:1; }
+.clear-list a{ font-size:13px; font-weight:400; white-space:nowrap; }
+
+/* Scout map: price pins. */
+#scoutMap{ height:460px; margin-top:12px; border-radius:12px; border:1px solid var(--border); z-index:0; }
+@media (max-width:640px){ #scoutMap{ height:300px; } }
+.scout-pin span{ display:block; text-align:center; font:700 12px/22px Inter, sans-serif; background:var(--line-blue); color:#fff; border-radius:999px; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+.scout-commute:empty{ display:none; }
