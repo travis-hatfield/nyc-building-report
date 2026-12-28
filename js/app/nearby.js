@@ -43,7 +43,7 @@ const OVERPASS_TAGS = {
                'nw["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]'],
   attractions:['nw["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
                'nw["amenity"="theatre"]'],
-  parks:      ['nw["leisure"="park"]', 'way["leisure"="garden"]'],
+  parks:      ['nwr["leisure"="park"]', 'way["leisure"="garden"]'],
   laundry:    ['nw["shop"~"^(laundry|dry_cleaning)$"]'],
   // Bars, pubs and nightclubs, as in "could be loud at night", not restaurants with a bar.
   nightlife:  ['nw["amenity"~"^(bar|pub|nightclub)$"]']
@@ -343,14 +343,16 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
     if(t.amenity && /^(bar|pub|nightclub)$/.test(t.amenity)) return 'nightlife';
     return null;
   };
-  return elements.map(el => {
+  const pois = elements.map(el => {
     const c = categorize(el);
     const point = el.type === 'node' ? {lat: el.lat, lon: el.lon}
                 : el.center ? {lat: el.center.lat, lon: el.center.lon}
                 : el.bounds ? {lat: (el.bounds.minlat + el.bounds.maxlat) / 2, lon: (el.bounds.minlon + el.bounds.maxlon) / 2}
                 : null;
     if(!c || !point || !el.tags) return null;
-    const miles = el.geometry ? milesToOutline(lat, lon, el.geometry) : haversineMiles(lat, lon, point.lat, point.lon);
+    // A park made of several pieces lists an outline for each.
+    const outlines = el.geometry ? [el.geometry] : (el.members || []).map(m => m.geometry).filter(Boolean);
+    const miles = outlines.length ? Math.min(...outlines.map(o => milesToOutline(lat, lon, o))) : haversineMiles(lat, lon, point.lat, point.lon);
     if(miles > radiusMi) return null; // the query box reaches past the radius at its corners
     const hasName = !!(el.tags.name || el.tags['brand']);
     return {
@@ -364,6 +366,9 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
       raw: el
     };
   }).filter(Boolean);
+  // One ferry landing or station is often mapped twice, as a point and as a building.
+  return pois.filter((p, i) => p.cat !== 'transit' || !pois.slice(0, i).some(q =>
+    q.cat === 'transit' && q.name === p.name && haversineMiles(p.lat, p.lon, q.lat, q.lon) < 0.05));
 }
 
 // Fetches only whichever of `cats` haven't already been fetched for the given

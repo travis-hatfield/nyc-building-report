@@ -166,17 +166,22 @@ async function testNearby(){
     {type:'node', lat:lat + 0.45 * mi, lon:lon + 0.45 * mi / Math.cos(lat * Math.PI / 180), tags:{amenity:'cafe', name:'Box corner'}},
     {type:'node', lat, lon, tags:{railway:'station', name:'Woodside', network:'Long Island Rail Road'}},
     {type:'node', lat, lon, tags:{amenity:'ferry_terminal', name:'Pier 11'}},
+    {type:'way', center:{lat:lat + 0.0001, lon}, tags:{amenity:'ferry_terminal', name:'Pier 11'}},
     {type:'node', lat, lon, tags:{railway:'station', station:'subway', name:'Bryant Park'}},
     // A long park whose edge is 0.1 mi away and whose middle is over a mile away.
     {type:'way', tags:{leisure:'park', name:'Long Park'}, bounds:{minlat:lat + 0.1 * mi, maxlat:lat + 2.6 * mi, minlon:lon - 0.01, maxlon:lon + 0.01},
-      geometry:[{lat:lat + 0.1 * mi, lon:lon - 0.01}, {lat:lat + 0.1 * mi, lon:lon + 0.01}, {lat:lat + 2.6 * mi, lon:lon + 0.01}, {lat:lat + 2.6 * mi, lon:lon - 0.01}]}
+      geometry:[{lat:lat + 0.1 * mi, lon:lon - 0.01}, {lat:lat + 0.1 * mi, lon:lon + 0.01}, {lat:lat + 2.6 * mi, lon:lon + 0.01}, {lat:lat + 2.6 * mi, lon:lon - 0.01}]},
+    {type:'relation', tags:{leisure:'park', name:'Two Piece Park'}, bounds:{minlat:lat, maxlat:lat + 0.4 * mi, minlon:lon, maxlon:lon},
+      members:[{geometry:[{lat:lat + 0.4 * mi, lon}]}, {geometry:[{lat:lat + 0.2 * mi, lon}]}, {}]}
   ];
   queries.length = 0;
   const pois = await get('fetchNearbyPOIs')(lat, lon, 0.5, ['transit', 'coffee', 'parks']);
   const named = n => pois.find(p => p.name === n);
   check('a place past the radius at the corner of the box is dropped', !!named('Inside') && !named('Box corner'));
   check('a big park counts by its edge, not its middle', Math.abs(named('Long Park')?.miles - 0.1) < 0.005);
+  check('a park in several pieces counts by the nearest one', Math.abs(named('Two Piece Park')?.miles - 0.2) < 0.005);
   check('trains and ferries are labeled, subway is not', named('Woodside')?.kind === 'LIRR' && named('Pier 11')?.kind === 'Ferry' && named('Bryant Park')?.kind === '');
+  check('a landing mapped as a point and a building is listed once', pois.filter(p => p.name === 'Pier 11').length === 1);
   await get('fetchNearbyPOIs')(lat + 0.0001, lon + 0.0001, 0.5, ['transit', 'coffee', 'parks']);
   check('neighboring addresses send the same query, so they share a cached answer', queries.length === 2 && queries[0] === queries[1]);
   check('a picked suggestion keeps its borough', get('parseInput')('150 BROADWAY, Brooklyn, NY, USA').borough === 'BROOKLYN');
