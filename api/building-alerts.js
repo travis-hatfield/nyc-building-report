@@ -134,7 +134,7 @@ async function run(req, res) {
     if (sub.email && sub.confirmed) {
       const subject = alerts.length === 1 ? `${alerts[0].label}: ${A.summary(alerts[0])}` : `${alerts.length} watched buildings have new HPD records`;
       try {
-        if (await A.sendEmail(sub.email, subject, A.emailHtml(alerts, { site: `${siteUrl(req)}/#watchlist`, unsub: `${siteUrl(req)}/api/building-alerts?unsub=${token}` }))) emailed++;
+        if (await A.sendEmail(sub.email, subject, A.emailHtml(alerts, { site: `${siteUrl(req)}/?tab=watchlist`, unsub: `${siteUrl(req)}/api/building-alerts?unsub=${token}` }))) emailed++;
       } catch (e) { results.push({ email: 'failed', error: e.message }); }
     }
   }
