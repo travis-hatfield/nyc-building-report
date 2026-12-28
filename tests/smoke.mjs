@@ -1000,10 +1000,11 @@ async function testAllClear(){
   };
   await run('250');
   const listed = () => [...doc.querySelectorAll('.clear-list span')].map(s => s.textContent);
-  check('empty record types are listed once and their cards hidden', listed().includes('Bedbug Filings') && doc.getElementById('sec-bedbugs').hidden && card().textContent.includes('All Clear'));
+  check('empty record types are listed once and their cards hidden', listed().includes('Bedbug Filings') && doc.getElementById('sec-bedbugs').hidden && card().textContent.includes('Clear on These'));
   check('a section with records keeps its card', !doc.getElementById('sec-violations').hidden && !listed().includes('HPD Housing Code Violations'));
   check('a section that failed to load is not called clear', !doc.getElementById('sec-evictions').hidden && !listed().some(l => /Eviction/.test(l)));
   check('no permits on file is not listed as good news', !listed().some(l => /Permit|Filings$/.test(l) && !/Bedbug/.test(l)) && card().textContent.includes('Also nothing on file'));
+  check('a building with other problems is not headed All Clear', !card().textContent.includes('All Clear'));
   records = false;
   await run('252');
   check('an address with no records at all is not called clear', card().textContent.includes('Nothing on File') && card().textContent.includes('spelled differently'));

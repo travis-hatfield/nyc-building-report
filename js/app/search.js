@@ -511,7 +511,7 @@ function addWorstLandlordFlag(li){
   }
 }
 
-// ---------- All clear: record types that loaded with nothing on file ----------
+// ---------- Clear list: record types that loaded with nothing on file ----------
 // Each would otherwise be a full card that says "none found". A section that failed to load
 // has no entry in byKey, so it keeps its own card and is never listed as clear. Permits and
 // the registration are listed apart: having none on file isn't good or bad news.
@@ -528,10 +528,12 @@ function foldEmptySections(byKey){
   const clear = DATASETS.filter(ds => CLEAR_KEYS.includes(ds.key) && empty(ds));
   const neutral = DATASETS.filter(ds => NEUTRAL_KEYS.includes(ds.key) && empty(ds));
   const matched = Object.values(byKey).some(d => d.rows.length);
+  // "All Clear" over a building with other problems, or one with a failed section, would mislead.
+  const title = !matched || !clear.length ? 'Nothing on File' : clear.length === CLEAR_KEYS.length ? 'All Clear' : 'Clear on These';
   const source = ds => `<a href="${esc(ds.landing)}" target="_blank" rel="noopener" aria-label="${esc(ds.label)} on NYC Open Data">Source ↗</a>`;
   card.hidden = !clear.length && !neutral.length;
   // With no record of any kind, a misspelled address is as likely as a clean building.
-  card.innerHTML = `${cardHead(matched ? '✅' : '🔍', 3, `<div class="section-title"><h2>${matched && clear.length ? 'All Clear' : 'Nothing on File'}</h2></div>`)}
+  card.innerHTML = `${cardHead(matched ? '✅' : '🔍', 3, `<div class="section-title"><h2>${title}</h2></div>`)}
     <div class="body">
       ${matched ? (clear.length ? '<p class="hint">City records loaded and show none of these at this address:</p>' : '')
         : '<p class="err">No city records matched this address, which can also mean it is spelled differently in the city data. Check the address before you read this as good news.</p>'}
