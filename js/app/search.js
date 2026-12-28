@@ -630,27 +630,28 @@ async function shareReport(url){
 // search on load. Ignored if the borough doesn't match a valid option, so a
 // malformed link falls back to a normal empty landing page.
 (function autoRunFromUrl(){
+  // Scripts after this one add the tab and search handlers, and may still be downloading,
+  // so everything here waits for DOMContentLoaded, which fires once they have all run.
+  const whenReady = fn => {
+    if(document.readyState === 'complete') setTimeout(fn, 0);
+    else document.addEventListener('DOMContentLoaded', () => setTimeout(fn, 0), {once:true});
+  };
   const p = new URLSearchParams(location.search);
   // ?tab=<name> (any tab, e.g. scout, affordable, planner) switches to that tab
   // on load, so a URL can land you on any part of the app, not just Check.
   // It clicks the tab button rather than calling switchTab(), so tabs that load
-  // their data on first click (Scout, Affordable) start too. Waits for
-  // DOMContentLoaded: those click handlers live in deferred scripts that run
-  // after this file.
+  // their data on first click (Scout, Affordable) start too.
   const tab = p.get('tab');
   const tabBtn = tab && /^[a-z]+$/.test(tab) && document.querySelector(`.tab-btn[data-tab="${tab}"]`);
-  if(tabBtn){
-    const open = () => setTimeout(() => tabBtn.click(), 0);
-    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open, {once:true}); else open();
-  }
+  if(tabBtn) whenReady(() => tabBtn.click());
   // ?nearby=<address> — populates and runs What's Nearby search on load.
   const nearby = p.get('nearby');
   if(nearby){
-    setTimeout(() => {
+    whenReady(() => {
       switchTab('nearby');
       const inp = document.getElementById('nearbyInput');
       if(inp){ inp.value = nearby; setTimeout(() => document.getElementById('nearbyGoBtn')?.click(), 50); }
-    }, 0);
+    });
   }
   // ?a=&s=&b= — the existing shareable building-report deep link.
   const a = p.get('a'), s = p.get('s'), b = p.get('b');
@@ -661,8 +662,7 @@ async function shareReport(url){
   document.getElementById('houseNumber').value = a;
   document.getElementById('streetName').value = s;
   boroSelect.value = b;
-  // Kick off after other init has finished registering listeners.
-  setTimeout(runSearch, 0);
+  whenReady(runSearch);
 })();
 document.getElementById('clearBtn').addEventListener('click', () => {
   ueInput.value=''; document.getElementById('houseNumber').value='';

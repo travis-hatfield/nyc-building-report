@@ -9,24 +9,23 @@
   const rent = a => a.netEffective || a.price;
   const yes = v => /^yes$/i.test(v || "");
 
-  // Typical rent: the median net rent of comparable listings, same neighborhood and
-  // bedroom count when there are at least 3 of those, else the same neighborhood.
+  // Typical rent: the median net rent of listings in the same neighborhood with the same
+  // bedroom count, when there are at least 3. Never mixes sizes: a 3BR against mostly 1BRs
+  // says nothing about whether it is a good price.
   const median = xs => {
     const v = xs.filter(n => n > 0).sort((a, b) => a - b);
     if(!v.length) return null;
     const m = Math.floor(v.length / 2);
     return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
   };
+  const bedsKey = a => /studio/i.test(a.beds || "") ? "0" : (/\d+/.exec(a.beds || "") || [""])[0];
   function typicalRents(all){
     const groups = new Map();
     const add = (k, a) => { if(!groups.has(k)) groups.set(k, []); groups.get(k).push(rent(a)); };
-    all.forEach(a => { if(!a.neighborhood) return; add(a.neighborhood, a); add(`${a.neighborhood}|${parseInt(a.beds, 10)}`, a); });
+    all.forEach(a => { if(a.neighborhood && bedsKey(a)) add(`${a.neighborhood}|${bedsKey(a)}`, a); });
     return a => {
-      for(const k of [`${a.neighborhood}|${parseInt(a.beds, 10)}`, a.neighborhood]){
-        const g = groups.get(k);
-        if(g && g.length >= 3) return {rent: median(g), n: g.length, byBeds: k.includes("|")};
-      }
-      return null;
+      const g = bedsKey(a) && groups.get(`${a.neighborhood}|${bedsKey(a)}`);
+      return g && g.length >= 3 ? {rent: median(g), n: g.length} : null;
     };
   }
   let typicalOf = () => null;
@@ -56,7 +55,7 @@
         <span class="scout-bar-track"><span class="scout-bar" style="width:${r.med / max * 100}%"></span></span>
         <span class="scout-bar-val">${fmt(r.med)} <small>(${r.n})</small></span>
       </button>`).join("")}
-      <p class="wc-note">Tap a neighborhood to filter. Counts in brackets.</p>
+      <p class="wc-note">Tap a neighborhood to filter. Counts in brackets.${$("scoutBeds").value ? "" : " Mixes apartment sizes; pick a bedroom count for a fair comparison."}</p>
     </div>`;
   }
 

@@ -118,7 +118,8 @@ function measureNav(){
   const nav = document.querySelector('.apple-nav');
   const tabs = nav && nav.querySelector('.tabs');
   if(!tabs) return;
-  const hidden = tabs.offsetTop;
+  const groups = nav.querySelector('.tab-groups');
+  const hidden = (groups && groups.offsetHeight ? groups : tabs).offsetTop;
   document.documentElement.style.setProperty('--nav-hidden', `${hidden}px`);
   document.documentElement.style.setProperty('--nav-pinned', `${nav.offsetHeight - hidden}px`);
 }

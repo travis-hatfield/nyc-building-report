@@ -38,14 +38,14 @@ const SOCRATA_CACHE_MS = 10 * 60 * 1000;
 const SOCRATA_CACHE_MAX = 300;
 const socrataCache = new Map(); // url -> {at, promise}
 
-function socrataGet(datasetId, params){
+function socrataGet(datasetId, params, timeoutMs){
   const url = `https://data.cityofnewyork.us/resource/${datasetId}.json?${params.toString()}`;
   const hit = socrataCache.get(url);
   if(hit && Date.now() - hit.at < SOCRATA_CACHE_MS){
     // Fresh copies, so a caller that sorts or edits rows can't change another's.
     return hit.promise.then(copyResult);
   }
-  const promise = socrataFetch(url);
+  const promise = socrataFetch(url, timeoutMs);
   socrataCache.set(url, {at: Date.now(), promise});
   if(socrataCache.size > SOCRATA_CACHE_MAX) socrataCache.delete(socrataCache.keys().next().value);
   promise.catch(() => { if(socrataCache.get(url)?.promise === promise) socrataCache.delete(url); });
@@ -59,9 +59,9 @@ const copyResult = r => ({rows: Array.isArray(r.rows) ? r.rows.map(row => ({...r
 const SOCRATA_RETRY_MS = 1200;
 const socrataRetryable = status => status === 429 || status === 502 || status === 503 || status === 504;
 
-async function socrataFetch(url){
+async function socrataFetch(url, timeoutMs = SOCRATA_TIMEOUT_MS){
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SOCRATA_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try{
     let res = await fetch(url, {headers: socrataHeaders(), signal: controller.signal});
     if(socrataRetryable(res.status)){

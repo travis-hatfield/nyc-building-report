@@ -17,11 +17,77 @@ function buildingRowHtml(b, tone){
 const exploreBtn = document.getElementById('exploreBtn');
 const exploreResultsEl = document.getElementById('exploreResults');
 
-// A LIKE '%term%' scan of the whole violations table (millions of rows) took 16+
-// seconds in testing. Matching against the real, short list of NTA names for the
-// chosen borough (~50-60 names) lets every real query use a fast exact/IN match
-// instead — 3-4x faster — and doubles as a picker when the user's spelling doesn't
-// match NYC Planning's official name. Cached per borough since it barely ever changes.
+// HPD's official neighborhood names (NTAs), exactly as the violations dataset spells them,
+// cut-off names included. Kept here because asking the dataset for them scans millions of
+// rows and often timed out. Matching the typed name against this list also lets every
+// query use a fast exact match, and gives a picker when the spelling isn't found.
+const NTAS_BY_BOROUGH = {
+  "BRONX": [
+    "Allerton", "Bedford Park", "Belmont", "Castle Hill-Unionport",
+    "Claremont Village-Claremont (East)", "Concourse-Concourse Village", "Co-op City", "Crotona Park East",
+    "Eastchester-Edenwald-Baychester", "Fordham Heights", "Highbridge", "Hunts Point",
+    "Hutchinson Metro Center", "Kingsbridge Heights-Van Cortlandt Village", "Kingsbridge-Marble Hill", "Longwood",
+    "Melrose", "Morrisania", "Morris Park", "Mott Haven-Port Morris",
+    "Mount Eden-Claremont (West)", "Mount Hope", "Norwood", "Parkchester",
+    "Pelham Bay-Country Club-City Island", "Pelham Gardens", "Pelham Parkway-Van Nest", "Riverdale-Spuyten Duyvil",
+    "Soundview-Bruckner-Bronx River", "Soundview-Clason Point", "Throgs Neck-Schuylerville", "Tremont",
+    "University Heights (North)-Fordham", "University Heights (South)-Morris Heights", "Wakefield-Woodlawn", "Westchester Square",
+    "West Farms", "Williamsbridge-Olinville", "Yankee Stadium-Macombs Dam Park"
+  ],
+  "BROOKLYN": [
+    "Bath Beach", "Bay Ridge", "Bedford-Stuyvesant (East)", "Bedford-Stuyvesant (West)",
+    "Bensonhurst", "Borough Park", "Brighton Beach", "Brooklyn Heights",
+    "Brownsville", "Bushwick (East)", "Bushwick (West)", "Canarsie",
+    "Carroll Gardens-Cobble Hill-Gowanus-Red Hook", "Clinton Hill", "Coney Island-Sea Gate", "Crown Heights (North)",
+    "Crown Heights (South)", "Cypress Hills", "Downtown Brooklyn-DUMBO-Boerum Hill", "Dyker Heights",
+    "East Flatbush-Erasmus", "East Flatbush-Farragut", "East Flatbush-Remsen Village", "East Flatbush-Rugby",
+    "East New York-City Line", "East New York-New Lots", "East New York (North)", "East Williamsburg",
+    "Flatbush", "Flatbush (West)-Ditmas Park-Parkville", "Flatlands", "Fort Greene",
+    "Fort Hamilton", "Gravesend (East)-Homecrest", "Gravesend (South)", "Gravesend (West)",
+    "Greenpoint", "Kensington", "Madison", "Mapleton-Midwood (West)",
+    "Marine Park-Mill Basin-Bergen Beach", "Midwood", "Ocean Hill", "Park Slope",
+    "Prospect Heights", "Prospect Lefferts Gardens-Wingate", "Sheepshead Bay-Manhattan Beach-Gerritsen Beach", "South Williamsburg",
+    "Spring Creek-Starrett City", "Sunset Park (Central)", "Sunset Park (East)-Borough Park (West)", "Sunset Park (West)",
+    "Williamsburg", "Windsor Terrace-South Slope"
+  ],
+  "MANHATTAN": [
+    "Chelsea-Hudson Yards", "Chinatown-Two Bridges", "East Harlem (North)", "East Harlem (South)",
+    "East Midtown-Turtle Bay", "East Village", "Financial District-Battery Park City", "Gramercy",
+    "Greenwich Village", "Hamilton Heights-Sugar Hill", "Harlem (North)", "Harlem (South)",
+    "Hell's Kitchen", "Inwood", "Kingsbridge-Marble Hill", "Lower East Side",
+    "Manhattanville-West Harlem", "Midtown South-Flatiron-Union Square", "Midtown-Times Square", "Morningside Heights",
+    "Morrisania", "Murray Hill-Kips Bay", "Randall's Island", "SoHo-Little Italy-Hudson Square",
+    "Stuyvesant Town-Peter Cooper Village", "Tribeca-Civic Center", "Upper East Side-Carnegie Hill", "Upper East Side-Lenox Hill-Roosevelt Island",
+    "Upper East Side-Yorkville", "Upper West Side (Central)", "Upper West Side-Lincoln Square", "Upper West Side-Manhattan Valley",
+    "Washington Heights (North)", "Washington Heights (South)", "West Village"
+  ],
+  "QUEENS": [
+    "Astoria (Central)", "Astoria (East)-Woodside (North)", "Astoria (North)-Ditmars-Steinway", "Auburndale",
+    "Baisley Park", "Bayside", "Bay Terrace-Clearview", "Bellerose",
+    "Breezy Point-Belle Harbor-Rockaway Park-Broad Chan", "Cambria Heights", "College Point", "Corona",
+    "Douglaston-Little Neck", "East Elmhurst", "East Flushing", "Elmhurst",
+    "Far Rockaway-Bayswater", "Flushing Meadows-Corona Park", "Flushing-Willets Point", "Forest Hills",
+    "Fresh Meadows-Utopia", "Glendale", "Glen Oaks-Floral Park-New Hyde Park", "Hollis",
+    "Howard Beach-Lindenwood", "Jackson Heights", "Jamaica", "Jamaica Estates-Holliswood",
+    "Jamaica Hills-Briarwood", "Kew Gardens", "Kew Gardens Hills", "Laurelton",
+    "Long Island City-Hunters Point", "Maspeth", "Middle Village", "Murray Hill-Broadway Flushing",
+    "North Corona", "Oakland Gardens-Hollis Hills", "Old Astoria-Hallets Point", "Ozone Park",
+    "Ozone Park (North)", "Pomonok-Electchester-Hillcrest", "Queensboro Hill", "Queensbridge-Ravenswood-Dutch Kills",
+    "Queens Village", "Rego Park", "Richmond Hill", "Ridgewood",
+    "Rockaway Beach-Arverne-Edgemere", "Rosedale", "South Jamaica", "South Ozone Park",
+    "South Richmond Hill", "Springfield Gardens (North)-Rochdale Village", "Springfield Gardens (South)-Brookville", "St. Albans",
+    "Sunnyside", "Sunnyside Yards (North)", "Whitestone-Beechhurst", "Woodhaven",
+    "Woodside"
+  ],
+  "STATEN ISLAND": [
+    "Annadale-Huguenot-Prince's Bay-Woodrow", "Arden Heights-Rossville", "Freshkills Park (South)", "Grasmere-Arrochar-South Beach-Dongan Hills",
+    "Great Kills-Eltingville", "Mariner's Harbor-Arlington-Graniteville", "New Dorp-Midland Beach", "New Springville-Willowbrook-Bulls Head-Travis",
+    "Oakwood-Richmondtown", "Port Richmond", "Rosebank-Shore Acres-Park Hill", "St. George-New Brighton",
+    "Todt Hill-Emerson Hill-Lighthouse Hill-Manor Heigh", "Tompkinsville-Stapleton-Clifton-Fox Hills", "Tottenville-Charleston", "Westerleigh-Castleton Corners",
+    "West New Brighton-Silver Lake-Grymes Hill"
+  ]
+};
+
 // Normalize a neighborhood name for tolerant matching: lowercase, DROP apostrophes
 // entirely (so "Hell's" == "Hells" == "Hells'"), turn any other punctuation into
 // spaces, and collapse whitespace. Apostrophes are removed rather than spaced so the
@@ -64,20 +130,12 @@ function matchNeighborhoods(ntas, term){
   });
 }
 
-const ntaListCache = {};
-async function getNtasForBorough(boro){
-  if(!ntaListCache[boro]){
-    const {rows} = await socrataGet('wvxf-dwi5', new URLSearchParams({
-      '$select': 'nta', '$where': `boro='${soql(boro)}'`, '$group': 'nta', '$limit': '200'
-    }));
-    ntaListCache[boro] = rows.map(r => r.nta).filter(Boolean).sort();
-  }
-  return ntaListCache[boro];
-}
-
 function ntaSuggestionsHtml(ntas){
   return `<div class="top-links">${ntas.map(n => `<a href="#" class="nta-suggestion" data-nta="${esc(n)}">${esc(n)}</a>`).join('')}</div>`;
 }
+
+// These count every violation in a neighborhood, so they get longer than a report section.
+const EXPLORE_TIMEOUT_MS = 30000;
 
 async function runNeighborhoodSearch(){
   const term = document.getElementById('neighborhoodInput').value.trim();
@@ -87,10 +145,10 @@ async function runNeighborhoodSearch(){
 
   exploreBtn.disabled = true;
   exploreBtn.textContent = 'Searching…';
-  exploreResultsEl.innerHTML = `<div class="card">${loadingBlock('neighborhood names')}</div>`;
+  exploreResultsEl.innerHTML = `<div class="card">${loadingBlock('violation records')}</div>`;
 
   try{
-    const ntas = await getNtasForBorough(boro);
+    const ntas = NTAS_BY_BOROUGH[boro] || [];
     const matches = matchNeighborhoods(ntas, term);
 
     if(!matches.length){
@@ -125,9 +183,9 @@ async function runNeighborhoodSearch(){
     });
 
     const [totalRes, openRes, classCRes] = await Promise.all([
-      socrataGet('wvxf-dwi5', groupParams('', 'total', 'ASC')),
-      socrataGet('wvxf-dwi5', groupParams(`violationstatus='Open'`, 'open', 'DESC')),
-      socrataGet('wvxf-dwi5', groupParams(`violationstatus='Open' AND class='C'`, 'classc', 'DESC'))
+      socrataGet('wvxf-dwi5', groupParams('', 'total', 'ASC'), EXPLORE_TIMEOUT_MS),
+      socrataGet('wvxf-dwi5', groupParams(`violationstatus='Open'`, 'open', 'DESC'), EXPLORE_TIMEOUT_MS),
+      socrataGet('wvxf-dwi5', groupParams(`violationstatus='Open' AND class='C'`, 'classc', 'DESC'), EXPLORE_TIMEOUT_MS)
     ]);
     const url = totalRes.url;
     const possiblyTruncated = totalRes.rows.length >= 5000 || openRes.rows.length >= 5000;
@@ -168,7 +226,7 @@ async function runNeighborhoodSearch(){
           <div class="src-links"><a href="${url}" target="_blank" rel="noopener">View raw query results (JSON) ↗</a></div>
         </div>`;
   }catch(e){
-    exploreResultsEl.innerHTML = `<div class="card">${errBlock(e.message)}</div>`;
+    exploreResultsEl.innerHTML = `<div class="card"><p class="err">⚠ The violation records didn't load (${esc(e.message)}). Try the search again.</p></div>`;
   }finally{
     exploreBtn.disabled = false;
     exploreBtn.textContent = '🗺️ Search neighborhood';

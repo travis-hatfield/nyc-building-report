@@ -765,7 +765,6 @@ async function testExploreFlow(){
     const u = decoded(url);
     if(!u.includes('wvxf-dwi5')) return json([]);
     queries.push(u);
-    if(u.includes('$group=nta')) return json([{nta:"Hell's Kitchen"}, {nta:'Upper West Side'}, {nta:'Harlem (South)'}]);
     if(u.includes('as classc')) return json([{housenumber:'500', streetname:'WEST 52 STREET', classc:'3'}]);
     if(u.includes('as open')) return json([{housenumber:'500', streetname:'WEST 52 STREET', open:'7'}, {housenumber:'410', streetname:'WEST 46 STREET', open:'1'}]);
     if(u.includes('as total')) return json([
@@ -780,10 +779,11 @@ async function testExploreFlow(){
   doc.querySelector('[data-tab="explore"]').click();
   doc.getElementById('neighborhoodBorough').value = 'MANHATTAN';
 
-  doc.getElementById('neighborhoodInput').value = 'Gramercy';
+  doc.getElementById('neighborhoodInput').value = 'Atlantis';
   doc.getElementById('exploreBtn').click();
   await until(() => doc.querySelector('.nta-suggestion'));
-  check('an unknown name lists the borough\'s official neighborhoods', doc.querySelectorAll('.nta-suggestion').length === 3);
+  check('an unknown name lists the borough\'s official neighborhoods', doc.querySelectorAll('.nta-suggestion').length === 35);
+  check('and asks the city for nothing', queries.length === 0);
 
   doc.getElementById('neighborhoodInput').value = 'clinton'; // nickname for Hell's Kitchen
   doc.getElementById('exploreBtn').click();
@@ -854,6 +854,30 @@ async function testDeepLinkToLazyTab(){
   await until(() => scoutCalls > 0, 1000);
   check('?tab=scout selects the Scout tab', window.document.getElementById('tab-scout').classList.contains('active'));
   check('and loads its listings', scoutCalls === 1);
+  window.close();
+}
+
+async function testTabGroupsAndScroll(){
+  console.log('\nTab groups and scroll position');
+  const window = newApp(() => async () => json([]));
+  await wait(100);
+  const doc = window.document;
+  let y = 0;
+  Object.defineProperty(window, 'scrollY', {get: () => y});
+  window.scrollTo = o => { y = typeof o === 'object' ? o.top : arguments[1] || 0; };
+  const shown = () => [...doc.querySelectorAll('.tab-btn.in-group')].map(b => b.dataset.tab).join();
+  check('phones start on the Research group', shown() === 'check,nearby,explore');
+  doc.querySelector('.tab-group[data-group="tools"]').click();
+  check('a group opens its first tab', doc.getElementById('tab-tools').classList.contains('active') && shown() === 'tools,planner');
+  doc.querySelector('[data-tab="planner"]').click();
+  doc.querySelector('.tab-group[data-group="research"]').click();
+  doc.querySelector('.tab-group[data-group="tools"]').click();
+  check('and later the tab last used in it', doc.getElementById('tab-planner').classList.contains('active'));
+  y = 900;
+  doc.querySelector('[data-tab="nearby"]').click();
+  check('a tab opened for the first time starts at its top', y === 0);
+  doc.querySelector('[data-tab="planner"]').click();
+  check('going back returns to the same place', y === 900);
   window.close();
 }
 
@@ -930,6 +954,7 @@ async function testInlineFormErrors(){
   await testTabKeyboardNavigation();
   await testScoutFlow();
   await testExploreFlow();
+  await testTabGroupsAndScroll();
   await testWatchlistRecheckAndRemove();
   await testDeepLinkToLazyTab();
   await testAddressAutocompleteAria();

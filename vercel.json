@@ -1,5 +1,8 @@
 {
   "functions": {
+    "api/lotteries.js": {
+      "maxDuration": 60
+    },
     "api/watch.js": {
       "maxDuration": 60
     },

@@ -2462,3 +2462,20 @@
 .grade-disc.grade-none .grade-disc-center{ background:#6b6b6b; }
 .score-gauge.grade-none .gauge-fill{ stroke:transparent; }
 .grade-size-note{ margin:8px 0 0; font-size:13px; color:var(--muted); }
+
+/* Phone tab bar: four groups, then the chosen group's tabs, all on screen at once. */
+.tab-groups, .tab-short{ display:none; }
+@media (max-width:640px){
+  .tab-groups{
+    display:grid; grid-template-columns:repeat(4, 1fr); gap:4px;
+    margin:0 0 6px; padding:3px; border-radius:999px; background:var(--panel2);
+  }
+  .tab-group, .tab-group:hover{
+    padding:9px 4px; font-size:13px; font-weight:600; background:transparent; color:var(--text);
+    border:none; transform:none; min-width:0; white-space:nowrap;
+  }
+  .tab-group[aria-pressed="true"]{ background:var(--text); color:var(--bg); }
+  .tabs .tab-btn:not(.in-group), .tabs.single, .tab-long{ display:none; }
+  .tab-short{ display:inline; }
+  .tabs{ justify-content:center; }
+}

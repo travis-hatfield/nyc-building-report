@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=ddce923f">
+<link rel="stylesheet" href="/css/styles.css?v=e3f80d91">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -36,30 +36,30 @@
 <script src="/js/app/core.js?v=13e4f64f" defer></script>
 <script src="/js/app/explain.js?v=121b00a7" defer></script>
 <script src="/js/app/address.js?v=a305d942" defer></script>
-<script src="/js/app/socrata.js?v=3834e1e6" defer></script>
+<script src="/js/app/socrata.js?v=56265b11" defer></script>
 <script src="/js/app/render.js?v=0d725cce" defer></script>
 <script src="/js/app/trends.js?v=eebb1ccb" defer></script>
 <script src="/js/app/datasets.js?v=e2cc23a3" defer></script>
 <script src="/js/app/enrich.js?v=fe3a0efc" defer></script>
 <script src="/js/app/scores.js?v=f776f12c" defer></script>
-<script src="/js/app/search.js?v=669d1f0f" defer></script>
+<script src="/js/app/search.js?v=857f1a35" defer></script>
 <script src="/js/app/recent.js?v=a049060c" defer></script>
 <script src="/js/app/peers.js?v=977498f4" defer></script>
 <script src="/js/app/commute.js?v=6cfadc28" defer></script>
-<script src="/js/app/tabs.js?v=dad631ab" defer></script>
+<script src="/js/app/tabs.js?v=d775cb6e" defer></script>
 <script src="/js/app/watchlist.js?v=ddd90904" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
 <script src="/js/app/renter-tools.js?v=9f6272de" defer></script>
 <script src="/js/app/listings.js?v=4febadda" defer></script>
 <script src="/js/app/nearby.js?v=07d53a48" defer></script>
-<script src="/js/app/affordable.js?v=153b8061" defer></script>
+<script src="/js/app/affordable.js?v=f86a4907" defer></script>
 <script src="/js/app/blockmap.js?v=f78ce3ca" defer></script>
-<script src="/js/app/explore.js?v=a4281bba" defer></script>
+<script src="/js/app/explore.js?v=7e62cbb9" defer></script>
 <script src="/js/app/accounts.js?v=53444ab8" defer></script>
-<script src="/js/app/page.js?v=af2baaeb" defer></script>
+<script src="/js/app/page.js?v=85213484" defer></script>
 <script src="/js/app/geosearch.js?v=1e4e70f9" defer></script>
-<script src="/js/affordable-live.js?v=6fe734a7" defer></script>
-<script src="/js/scout.js?v=d689c4e4" defer></script>
+<script src="/js/affordable-live.js?v=ed51d89a" defer></script>
+<script src="/js/scout.js?v=93ac05f6" defer></script>
 <script src="/js/planner-engine.js?v=48213a78" defer></script>
 <script src="/js/planner.js?v=64dcd4b5" defer></script>
 
@@ -94,40 +94,47 @@
       </div>
     </header>
 
+    <!-- Phones only: nine tabs don't fit, so these pick which few show below (tabs.js). -->
+    <div class="tab-groups" role="group" aria-label="Section groups">
+      <button type="button" class="tab-group" data-group="research" aria-pressed="true">Research</button>
+      <button type="button" class="tab-group" data-group="find" aria-pressed="false">Find</button>
+      <button type="button" class="tab-group" data-group="saved" aria-pressed="false">Saved</button>
+      <button type="button" class="tab-group" data-group="tools" aria-pressed="false">Tools</button>
+    </div>
     <div class="tabs" role="tablist" aria-label="Sections">
-      <button class="tab-btn active" data-tab="check" id="tabbtn-check" role="tab" aria-controls="tab-check" aria-selected="true" tabindex="0">
+      <button class="tab-btn active" data-tab="check" data-group="research" id="tabbtn-check" role="tab" aria-controls="tab-check" aria-selected="true" tabindex="0">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 L8 2.5 L14 7 L14 13 L2 13 Z"/><path d="M6 13 L6 9 L10 9 L10 13"/></svg>
-        Check an Address
+        <span class="tab-long">Check an Address</span><span class="tab-short">Address</span>
       </button>
-      <button class="tab-btn" data-tab="listings" id="tabbtn-listings" role="tab" aria-controls="tab-listings" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="listings" data-group="find" id="tabbtn-listings" role="tab" aria-controls="tab-listings" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 L14 14"/></svg>
-        Find Listings <span id="savedListingsCount" class="tab-count"></span>
+        <span class="tab-long">Find Listings</span><span class="tab-short">Listings</span> <span id="savedListingsCount" class="tab-count"></span>
       </button>
-      <button class="tab-btn" data-tab="nearby" id="tabbtn-nearby" role="tab" aria-controls="tab-nearby" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="nearby" data-group="research" id="tabbtn-nearby" role="tab" aria-controls="tab-nearby" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 C 5.2 2 3 4 3 6.8 C 3 10.5 8 14 8 14 C 8 14 13 10.5 13 6.8 C 13 4 10.8 2 8 2 Z"/><circle cx="8" cy="6.8" r="1.8"/></svg>
-        What's Nearby
+        <span class="tab-long">What's Nearby</span><span class="tab-short">Nearby</span>
       </button>
-      <button class="tab-btn" data-tab="scout" id="tabbtn-scout" role="tab" aria-controls="tab-scout" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="scout" data-group="find" id="tabbtn-scout" role="tab" aria-controls="tab-scout" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/></svg>
         Scout
       </button>
-      <button class="tab-btn" data-tab="affordable" id="tabbtn-affordable" role="tab" aria-controls="tab-affordable" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="affordable" data-group="find" id="tabbtn-affordable" role="tab" aria-controls="tab-affordable" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 L8 2.5 L14 7 L14 13 L2 13 Z"/><path d="M8 6.5 L8 11 M6.5 8 L9.5 8 M6.5 10 L9.5 10"/></svg>
-        Affordable Housing
+        <span class="tab-long">Affordable Housing</span><span class="tab-short">Affordable</span>
       </button>
-      <button class="tab-btn" data-tab="explore" id="tabbtn-explore" role="tab" aria-controls="tab-explore" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="explore" data-group="research" id="tabbtn-explore" role="tab" aria-controls="tab-explore" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4 L6 8 L8 12 L10 8 Z"/></svg>
-        Explore a Neighborhood
+        <span class="tab-long">Explore a Neighborhood</span><span class="tab-short">Neighborhood</span>
       </button>
-      <button class="tab-btn" data-tab="watchlist" id="tabbtn-watchlist" role="tab" aria-controls="tab-watchlist" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="watchlist" data-group="saved" id="tabbtn-watchlist" role="tab" aria-controls="tab-watchlist" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 L10 6 L14 6.5 L11 9.5 L12 14 L8 12 L4 14 L5 9.5 L2 6.5 L6 6 Z"/></svg>
         Watchlist <span id="watchlistCount" class="tab-count"></span>
       </button>
-      <button class="tab-btn" data-tab="tools" id="tabbtn-tools" role="tab" aria-controls="tab-tools" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="tools" data-group="tools" id="tabbtn-tools" role="tab" aria-controls="tab-tools" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4 L6 4 M10 4 L14 4"/><circle cx="8" cy="4" r="1.6"/><path d="M2 8 L11 8"/><circle cx="12.5" cy="8" r="1.6"/><path d="M2 12 L4 12 M8 12 L14 12"/><circle cx="6" cy="12" r="1.6"/></svg>
         Renter Tools
       </button>
-      <button class="tab-btn" data-tab="planner" id="tabbtn-planner" role="tab" aria-controls="tab-planner" aria-selected="false" tabindex="-1">
+      <button class="tab-btn" data-tab="planner" data-group="tools" id="tabbtn-planner" role="tab" aria-controls="tab-planner" aria-selected="false" tabindex="-1">
         <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/><path d="M2 8 H7 M7 2 V6 M10 14 V10 H14"/></svg>
         Layout Planner
       </button>

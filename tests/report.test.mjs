@@ -228,6 +228,23 @@ async function testExactFirst(){
   window.close();
 }
 
+async function testAffordableTotals(){
+  console.log('\nAffordable projects: every match is counted');
+  const rows = Array.from({length: 150}, (_, i) => ({project_id: String(Math.floor(i / 2)), project_name:'P' + i, borough:'Bronx', all_counted_units:'10', studio_units:'10'}));
+  const window = newApp('http://localhost/index.html', async url => {
+    const limit = Number(new URL(String(url), 'http://localhost').searchParams.get('$limit'));
+    return ok(String(url).includes('hg8x-zxpr') ? rows.slice(0, limit) : []);
+  });
+  await wait(50);
+  await window.eval('runAffordableSearch()');
+  const doc = window.document, cards = () => doc.querySelectorAll('#affResults .aff-project').length;
+  check('counts all projects, not the first 100 buildings', doc.getElementById('affStatus').textContent.startsWith('75 projects') && doc.getElementById('affResults').textContent.includes('1,500'));
+  check('shows cards a page at a time', cards() === 60);
+  doc.querySelector('.aff-more').click();
+  check('Show more adds the rest and goes away', cards() === 75 && doc.querySelector('.aff-more').hidden);
+  window.close();
+}
+
 async function testExploreGlance(){
   console.log('\nExplore at a glance');
   const window = newApp('http://localhost/index.html', async () => ok([]));
@@ -285,8 +302,8 @@ async function testScoutTypicalRent(){
     {neighborhood:'Chelsea', beds:'1 bed', price:4000}
   ];
   const typical = typicalRents(L);
-  check('uses same neighborhood and bedrooms when there are 3+', typical(L[0]).rent === 2400 && typical(L[0]).byBeds);
-  check('falls back to the neighborhood', typical(L[3]).rent === 2200 && !typical(L[3]).byBeds);
+  check('uses same neighborhood and bedrooms when there are 3+', typical(L[0]).rent === 2400 && typical(L[0]).n === 3);
+  check('never compares a studio with 1 bedrooms', typical(L[3]) === null);
   check('no comparison with fewer than 3 listings', typical(L[4]) === null);
   window.close();
 }
@@ -350,6 +367,7 @@ async function testMoveInCalculator(){
   await testScoutTypicalRent();
   await testAffordableMix();
   await testRecentSearches();
+  await testAffordableTotals();
   await testExploreGlance();
   await testQueryCache();
   await testShareableUrl();
