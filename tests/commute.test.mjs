@@ -10,7 +10,7 @@ const ctx = {fetch: null, esc: s => String(s), loadCommuteAnchor: () => null};
 vm.createContext(ctx);
 // haversineMiles lives in enrich.js; pull just that function out.
 const enrich = readFileSync(join(root, 'js/app/enrich.js'), 'utf8');
-vm.runInContext(enrich.match(/function haversineMiles[\s\S]*?\n}\n/)[0] + '\nvar subwayStationsPromise = null;', ctx);
+vm.runInContext(enrich.match(/function haversineMiles[\s\S]*?\n}\n/)[0], ctx);
 vm.runInContext(readFileSync(join(root, 'js/app/commute.js'), 'utf8') +
   '\nthis.estimateCommute = estimateCommute; this.subwayBullet = subwayBullet;', ctx);
 

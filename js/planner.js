@@ -5,7 +5,6 @@
   const {CATALOG, parseDim, fmtDim, rectOf, dimsFor} = E;
   const $ = id => document.getElementById(id);
   const SAVE_KEY = 'aptPlannerState';
-  const TRAY_GAP = 36;
 
   const S = {rooms: [], items: [], counts: {}, openings: [], deskRoom: 'living', manual: false, selected: null, history: [], bg: null, legend: [], calib: null};
   let uid = 0;

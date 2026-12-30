@@ -1,4 +1,4 @@
-// Page-level extras: footer terms link, service worker, scroll reveal, card tilt and the pinned tabs.
+// Page-level extras: footer terms link, service worker, scroll reveal and the pinned tabs.
 // Loaded as a plain script by index.html; the order there matters (see README.md).
 "use strict";
 
@@ -57,59 +57,6 @@ if('IntersectionObserver' in window){
 } else {
   // Fallback: no IO, just show everything
   document.querySelectorAll('.reveal').forEach(el => el.classList.add('in'));
-}
-
-// ---------- 3D depth: mousemove tilt on cards ----------
-// Skipped entirely on reduced-motion or on coarse pointers (touch devices,
-// where the tilt has no natural trigger and the perspective feels wrong).
-const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const finePointer  = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
-
-if(!reduceMotion && finePointer){
-  // Card tilt on mousemove. Delegates from #results (and any other container
-  // holding cards) so cards rendered later by runSearch pick up the behavior
-  // for free — no need to re-wire per render.
-  const MAX_TILT = 2.2; // degrees; subtle enough to feel Apple, not toy
-  const LIFT = 4; // px
-  function handleMove(e){
-    const card = e.target.closest('.card');
-    if(!card) return;
-    // Skip if hover is on an interactive descendant that already has its
-    // own transform (buttons, inputs). Avoids compounding transforms.
-    if(e.target.closest('button, input, select, textarea, a')) return;
-    const rect = card.getBoundingClientRect();
-    // Ignore very small cards — the tilt reads jittery on narrow surfaces
-    if(rect.width < 260 || rect.height < 120) return;
-    // Very tall cards (long result lists) swing by tens of pixels under perspective
-    // tilt, which made the page slide away from the cursor mid-click. Skip them.
-    if(rect.height > 700) return;
-    const px = (e.clientX - rect.left) / rect.width  - 0.5; // -0.5..+0.5
-    const py = (e.clientY - rect.top)  / rect.height - 0.5;
-    card.style.setProperty('--tilt-y', (px *  MAX_TILT).toFixed(2) + 'deg');
-    card.style.setProperty('--tilt-x', (py * -MAX_TILT).toFixed(2) + 'deg');
-    card.style.setProperty('--lift', -LIFT + 'px');
-    if(!card.dataset.tiltActive) card.dataset.tiltActive = '1';
-  }
-  function handleLeave(e){
-    // mouseleave on the document fires with the document itself as target,
-    // which has no closest().
-    const card = e.target.closest && e.target.closest('.card');
-    if(!card || !card.dataset.tiltActive) return;
-    // Smoothly reset by removing the data attribute (which the CSS gates on)
-    // and clearing the tilt props on the next frame so the transition runs
-    // from the current tilted value back to identity.
-    card.style.setProperty('--tilt-x', '0deg');
-    card.style.setProperty('--tilt-y', '0deg');
-    card.style.setProperty('--lift', '0px');
-    setTimeout(() => { delete card.dataset.tiltActive; }, 380);
-  }
-  // Use passive listeners since we never call preventDefault
-  document.addEventListener('mousemove', handleMove, {passive: true});
-  document.addEventListener('mouseleave', handleLeave, true);
-  document.addEventListener('mouseout', e => {
-    const card = e.target.closest && e.target.closest('.card');
-    if(card && !card.contains(e.relatedTarget)) handleLeave({target: card});
-  }, {passive: true});
 }
 
 // Only the tabs stay pinned: the nav sticks with its title row scrolled out of view.

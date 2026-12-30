@@ -166,7 +166,7 @@ function renderFilterableSection(rows, dateField, buildOpts){
   datasetRowsCache[opts.scope] = rows;
   if(!rows.length) return `<p class="empty">${opts.emptyMsg}</p>`;
 
-  const {min: minYear, max: maxYear} = getYearRange2(rows, dateField);
+  const {min: minYear, max: maxYear} = getYearRange(rows, r => r[dateField]);
   let yearFilterHtml = '';
   if(maxYear > minYear){
     let yearOptions = '';
@@ -271,7 +271,7 @@ function renderViolations(rows){
   if(!rows.length) return `<p class="empty">No HPD housing code violations found for this address/borough combination.</p>`;
   datasetRowsCache['violations'] = rows;
 
-  const {min: minYear, max: maxYear} = getYearRange(rows);
+  const {min: minYear, max: maxYear} = getYearRange(rows, r => r.novissueddate || r.inspectiondate);
   let yearOptions = '';
   for(let y = maxYear; y >= minYear; y--){
     yearOptions += `<option value="${y}"${y === minYear ? ' selected' : ''}>${y} onwards</option>`;
@@ -410,7 +410,7 @@ function renderDobComplaints(rows){
   if(!rows.length) return '<p class="empty">No DOB building complaints found. Note: this dataset has no borough field, so double-check the source link if the street name is common.</p>';
   datasetRowsCache['dobComplaints'] = rows;
 
-  const {min: minYear, max: maxYear} = getYearRange2(rows, 'date_entered');
+  const {min: minYear, max: maxYear} = getYearRange(rows, r => r.date_entered);
   let yearOptions = '';
   for(let y = maxYear; y >= minYear; y--){
     yearOptions += `<option value="${y}"${y === minYear ? ' selected' : ''}>${y} onwards</option>`;

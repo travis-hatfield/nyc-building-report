@@ -34,8 +34,9 @@ function subwayBullet(route){
   return `<span class="sub-bullet" style="background:${c};color:${dark ? '#000' : '#fff'}">${esc(route)}</span>`;
 }
 
-// Station list, shared with fetchNearestSubwayStations() in enrich.js through its
-// subwayStationsPromise, so a report never downloads it twice.
+// MTA Subway Stations (data.ny.gov): small and essentially static, so it is downloaded
+// once a session and shared with fetchNearestSubwayStations() in enrich.js.
+let subwayStationsPromise = null;
 async function loadSubwayStations(){
   if(!subwayStationsPromise){
     const url = `https://data.ny.gov/resource/39hk-dx4f.json?$select=stop_name,daytime_routes,gtfs_latitude,gtfs_longitude,complex_id&$limit=600`;
@@ -45,7 +46,7 @@ async function loadSubwayStations(){
   }
   const rows = await subwayStationsPromise;
   return rows.filter(s => s.gtfs_latitude && s.gtfs_longitude).map(s => ({
-    name: s.stop_name,
+    name: s.stop_name, complexId: s.complex_id,
     lat: Number(s.gtfs_latitude), lon: Number(s.gtfs_longitude),
     routes: (s.daytime_routes || '').trim().split(/\s+/).filter(Boolean)
   }));

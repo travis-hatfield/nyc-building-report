@@ -33,23 +33,10 @@ function walkTimeLabel(miles){
   return `${miles.toFixed(2)} mi · ~${m} min walk`;
 }
 
-// MTA Subway Stations (data.ny.gov, same Socrata platform as NYC Open Data) — small
-// and essentially static, so fetch once and reuse for every address checked this session.
-let subwayStationsPromise = null;
 async function fetchNearestSubwayStations(coords){
-  if(!subwayStationsPromise){
-    const url = `https://data.ny.gov/resource/39hk-dx4f.json?$select=stop_name,daytime_routes,gtfs_latitude,gtfs_longitude,complex_id&$limit=600`;
-    subwayStationsPromise = fetch(url, {headers:{'Accept':'application/json'}})
-      .then(r => { if(!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
-  }
-  const stations = await subwayStationsPromise;
+  const stations = await loadSubwayStations(); // commute.js
   const withDist = stations
-    .filter(s => s.gtfs_latitude && s.gtfs_longitude)
-    .map(s => ({
-      name: s.stop_name, routes: (s.daytime_routes||'').trim().split(/\s+/).filter(Boolean),
-      complexId: s.complex_id,
-      miles: haversineMiles(coords.lat, coords.lon, Number(s.gtfs_latitude), Number(s.gtfs_longitude))
-    }))
+    .map(s => ({...s, miles: haversineMiles(coords.lat, coords.lon, s.lat, s.lon)}))
     .sort((a,b) => a.miles - b.miles);
   // collapse multiple platforms of the same station complex into one entry (nearest wins)
   const seen = new Set(), nearest = [];
@@ -62,50 +49,38 @@ async function fetchNearestSubwayStations(coords){
   return nearest;
 }
 
+// SoQL condition for a lat/long box reaching `miles` each way from a point. A box, not a
+// circle: within_circle needs a geometry column these datasets don't document. Longitude
+// degrees are narrower than latitude ones this far north, hence the cos(latitude).
+function boxWhere({lat, lon}, miles){
+  const latD = miles / 69;
+  const lonD = miles / (69 * Math.cos(lat * Math.PI / 180));
+  return `latitude between ${lat - latD} and ${lat + latD} AND longitude between ${lon - lonD} and ${lon + lonD}`;
+}
+function isoDaysAgo(days){
+  return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+}
+
 async function fetchCrimeSnapshot(coords){
-  // ~0.4mi bounding box (not a true circle — SoQL's within_circle needs a geometry
-  // column this dataset doesn't expose in a documented way, so a lat/long box is the
-  // reliable option). Longitude degrees are narrower than latitude ones this far
-  // north, hence the cos(latitude) correction.
-  const milesBox = 0.4;
-  const latDelta = milesBox / 69;
-  const lonDelta = milesBox / (69 * Math.cos(coords.lat * Math.PI/180));
-  const since = new Date(); since.setDate(since.getDate() - 180);
-  const sinceStr = since.toISOString().slice(0,10);
-  const params = new URLSearchParams({
+  const radiusMiles = 0.4, sinceStr = isoDaysAgo(180);
+  const {rows, url} = await socrataGet('5uac-w243', new URLSearchParams({
     '$select': 'law_cat_cd, count(*) as n',
-    '$where': `latitude between ${coords.lat-latDelta} and ${coords.lat+latDelta} ` +
-              `AND longitude between ${coords.lon-lonDelta} and ${coords.lon+lonDelta} ` +
-              `AND cmplnt_fr_dt > '${sinceStr}T00:00:00'`,
+    '$where': `${boxWhere(coords, radiusMiles)} AND cmplnt_fr_dt > '${sinceStr}T00:00:00'`,
     '$group': 'law_cat_cd'
-  });
-  const url = `https://data.cityofnewyork.us/resource/5uac-w243.json?${params.toString()}`;
-  const res = await fetch(url, {headers: socrataHeaders()});
-  if(!res.ok) throw new Error(`HTTP ${res.status}`);
-  const rows = await res.json();
+  }));
   const counts = {FELONY:0, MISDEMEANOR:0, VIOLATION:0};
-  rows.forEach(r => { if(counts.hasOwnProperty(r.law_cat_cd)) counts[r.law_cat_cd] = Number(r.n); });
-  return {counts, url, radiusMiles: milesBox, sinceStr};
+  rows.forEach(r => { if(Object.hasOwn(counts, r.law_cat_cd)) counts[r.law_cat_cd] = Number(r.n); });
+  return {counts, url, radiusMiles, sinceStr};
 }
 
 async function fetchCrashSnapshot(coords){
-  const milesBox = 0.3;
-  const latDelta = milesBox / 69;
-  const lonDelta = milesBox / (69 * Math.cos(coords.lat * Math.PI/180));
-  const since = new Date(); since.setDate(since.getDate() - 180);
-  const sinceStr = since.toISOString().slice(0,10);
-  const params = new URLSearchParams({
+  const radiusMiles = 0.3, sinceStr = isoDaysAgo(180);
+  const {rows, url} = await socrataGet('h9gi-nx95', new URLSearchParams({
     '$select': 'count(*) as n, sum(number_of_persons_injured) as injured, sum(number_of_persons_killed) as killed',
-    '$where': `latitude between ${coords.lat-latDelta} and ${coords.lat+latDelta} ` +
-              `AND longitude between ${coords.lon-lonDelta} and ${coords.lon+lonDelta} ` +
-              `AND crash_date > '${sinceStr}T00:00:00'`
-  });
-  const url = `https://data.cityofnewyork.us/resource/h9gi-nx95.json?${params.toString()}`;
-  const res = await fetch(url, {headers: socrataHeaders()});
-  if(!res.ok) throw new Error(`HTTP ${res.status}`);
-  const rows = await res.json();
+    '$where': `${boxWhere(coords, radiusMiles)} AND crash_date > '${sinceStr}T00:00:00'`
+  }));
   const row = rows[0] || {};
-  return {crashes:Number(row.n)||0, injured:Number(row.injured)||0, killed:Number(row.killed)||0, radiusMiles:milesBox, sinceStr, url};
+  return {crashes:Number(row.n)||0, injured:Number(row.injured)||0, killed:Number(row.killed)||0, radiusMiles, sinceStr, url};
 }
 
 // Bus stops, Citi Bike docks, parks, groceries, and "third places" (coffee +

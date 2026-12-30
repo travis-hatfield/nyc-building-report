@@ -555,7 +555,7 @@ async function runNearbySearch(){
     // exactly the input someone touring a specific unit is most likely to type.
     addressForGeocoder = stripUnitSuffix(addressForGeocoder);
 
-    const [_, hit] = await Promise.all([loadLeaflet(), geocodeAddress(addressForGeocoder)]);
+    const [, hit] = await Promise.all([loadLeaflet(), geocodeAddress(addressForGeocoder)]);
     if(seq !== nearbySearchSeq) return;
     nearbyCurrentCoords = {lat: hit.lat, lon: hit.lon};
 
