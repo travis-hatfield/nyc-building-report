@@ -268,7 +268,7 @@ async function testNearbyShowsProxyResults(){
 }
 
 async function testNearbyProxyErrorMessage(){
-  console.log('\nWhat\'s Nearby: a proxy error (every mirror down) shows its detail, once, with no client retry');
+  console.log('\nWhat\'s Nearby: a proxy error (every mirror down) is explained, and the proxy is not called again');
   let calls = 0;
   const window = newApp(() => async (url) => {
     const u = String(url);
@@ -280,15 +280,21 @@ async function testNearbyProxyErrorMessage(){
     return { ok:true, status:200, json: async () => [] };
   });
   stubLeaflet(window);
+  // Shrink the waits between direct tries at the mirrors.
+  const realSetTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms >= 3000 ? 20 : ms, ...args);
+  const logged = [];
+  window.console.error = (...a) => logged.push(a.map(e => e && e.message || String(e)).join(' '));
   const doc = await searchNearby(window, 'Test Address');
-  await wait(500);
+  await wait(700);
   const statusText = doc.getElementById('nearbyStatus').innerHTML;
   check('the proxy is called once (it does its own retry server-side)', calls === 1);
-  check('the status shows the 502 and the proxy\'s detail', statusText.includes('err') && statusText.includes('502') && statusText.includes('timed out'));
+  check('the status says the map service is busy, without blaming the address', statusText.includes('err') && statusText.includes('map service is busy') && !statusText.includes('more specific address'));
+  check('the console keeps the 502 and the proxy\'s detail', logged.some(l => l.includes('502') && l.includes('timed out')));
 }
 
 async function testNearbyAbortMessage(){
-  console.log('\nWhat\'s Nearby: a hung proxy request shows a real "timed out" message, not the generic browser one');
+  console.log('\nWhat\'s Nearby: a hung proxy request ends in a plain message, not the generic browser one');
   const window = newApp(win => async (url, opts) => {
     const u = String(url);
     if(u.includes('nominatim')) return GEOCODE_OK;
@@ -300,13 +306,13 @@ async function testNearbyAbortMessage(){
     return { ok:true, status:200, json: async () => [] };
   });
   stubLeaflet(window);
-  // The client gives the proxy 45s. Shrink only that timer so the test stays fast.
+  // Shrink the client's 45s proxy limit and the waits between direct tries.
   const realSetTimeout = window.setTimeout.bind(window);
-  window.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms >= 45000 ? 50 : ms, ...args);
+  window.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms >= 3000 ? 50 : ms, ...args);
   const doc = await searchNearby(window, 'Test Address');
   await wait(500);
   const statusText = doc.getElementById('nearbyStatus').innerHTML;
-  check('shows a specific "timed out" message', statusText.includes('timed out'));
+  check('says the map service is busy', statusText.includes('map service is busy'));
   check('does NOT show the generic browser abort message', !statusText.includes('signal is aborted without reason'));
 }
 
