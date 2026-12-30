@@ -20,12 +20,18 @@ const check = (name, cond) => { if(cond){ pass++; console.log(`  ok - ${name}`);
 
 const queries = [];
 let elements = [];
+let proxyDown = false, mirrors = {}; // mirror host to its JSON answer; missing ones refuse
 const window = new JSDOM(html, {
   url: 'http://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true,
   beforeParse(w){
     w.fetch = async url => {
       const u = new URL(String(url), 'http://localhost');
+      if(u.hostname.startsWith('overpass.')){
+        if(!mirrors[u.hostname]) throw new TypeError('Failed to fetch');
+        return {ok:true, status:200, json: async () => mirrors[u.hostname]};
+      }
       if(u.pathname === '/api/overpass'){
+        if(proxyDown) return {ok:false, status:502, json: async () => ({detail:'fetch failed'})};
         queries.push(u.searchParams.get('query'));
         return {ok:true, status:200, json: async () => ({elements})};
       }
@@ -184,6 +190,22 @@ async function testNearby(){
   check('a landing mapped as a point and a building is listed once', pois.filter(p => p.name === 'Pier 11').length === 1);
   await get('fetchNearbyPOIs')(lat + 0.0001, lon + 0.0001, 0.5, ['transit', 'coffee', 'parks']);
   check('neighboring addresses send the same query, so they share a cached answer', queries.length === 2 && queries[0] === queries[1]);
+  // Our server was refused by every mirror while the same mirrors answered a browser.
+  proxyDown = true;
+  const cafe = {type:'node', lat, lon, tags:{amenity:'cafe', name:'Direct'}};
+  mirrors = {'overpass.private.coffee': {elements:[cafe]}, 'overpass.kumi.systems': {elements:[], remark:'runtime error'}};
+  check('when the proxy fails, the browser asks a mirror itself', (await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']))[0]?.name === 'Direct');
+  // Mirrors refused five tries out of six with a 504, then answered (Dec 30 2026).
+  const realSetTimeout = window.setTimeout;
+  window.setTimeout = (fn, ms, ...a) => realSetTimeout.call(window, fn, ms / 100, ...a);
+  mirrors = {};
+  realSetTimeout.call(window, () => { mirrors = {'overpass.kumi.systems': {elements:[cafe]}}; }, 50);
+  check('a mirror that was busy is asked again', (await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']))[0]?.name === 'Direct');
+  mirrors = {'overpass.kumi.systems': {elements:[]}};
+  const failed = await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']).catch(e => e.message);
+  check('an empty direct answer is not taken as nothing nearby', /busy right now/.test(failed));
+  window.setTimeout = realSetTimeout;
+  proxyDown = false;
   check('a picked suggestion keeps its borough', get('parseInput')('150 BROADWAY, Brooklyn, NY, USA').borough === 'BROOKLYN');
 }
 
