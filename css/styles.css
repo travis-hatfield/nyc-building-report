@@ -1,18 +1,3 @@
-  :root{
-    --bg:#0a0e15; --panel:#161f2e; --panel2:#1d2a3f; --panel-hi:#20304a; --border:#2a394f;
-    --text:#eaf0f9; --muted:#93a6c2;
-    --accent:#5b8cff; --accent2:#22d3ee; --accent3:#a78bfa;
-    --good:#4caf7d; --warn:#e6b95c; --bad:#ea6f66; --link:#7db8ff;
-    /* Three-stop violet→blue→cyan instead of a flat two-tone blue — this is
-       the one recurring accent used for every primary CTA, active tab, and
-       headline, so it carries a lot of the app's "designed" feel on its own. */
-    --grad-accent:linear-gradient(135deg, var(--accent3), var(--accent) 55%, var(--accent2));
-    --shadow-sm:0 1px 2px rgba(0,0,0,.4);
-    --shadow-md:0 10px 30px -12px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35);
-    --shadow-lg:0 24px 60px -20px rgba(0,0,0,.7);
-    --ring:0 0 0 4px rgba(91,140,255,.25);
-    --glow:0 0 40px -8px rgba(91,140,255,.35);
-  }
   @media (prefers-color-scheme: light){
     :root{
       --bg:#eef1f7; --panel:#ffffff; --panel2:#f5f7fb; --panel-hi:#eaf0fb; --border:#dde3ee;
@@ -28,39 +13,20 @@
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
-  body{
-    background:
-      radial-gradient(1000px 480px at 6% -10%, rgba(167,139,250,.14), transparent 60%),
-      radial-gradient(1100px 560px at 92% 0%, rgba(34,211,238,.10), transparent 55%),
-      radial-gradient(800px 500px at 50% 110%, rgba(91,140,255,.08), transparent 60%),
-      var(--bg);
-    background-attachment:fixed;
-    color:var(--text);
-    font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
-    line-height:1.55; min-height:100vh;
+  body{ min-height:100vh;
     -webkit-font-smoothing:antialiased;
   }
-  ::selection{background:rgba(91,140,255,.35);}
-  .wrap{max-width:1320px; margin:0 auto; padding:32px 20px 80px;}
-  header{margin-bottom:28px;}
-  .h1-row{display:flex; align-items:flex-start; gap:14px;}
+  .wrap{margin:0 auto;}
+  .h1-row{display:flex;}
   .h1-icon{
-    flex:none; width:48px; height:48px; border-radius:14px; font-size:1.5rem;
+    flex:none;
     display:flex; align-items:center; justify-content:center;
-    background:var(--grad-accent); box-shadow:var(--shadow-md), var(--glow);
   }
-  h1{
-    font-size:1.75rem; margin:2px 0 5px; letter-spacing:-.02em; font-weight:800;
-    background:var(--grad-accent); -webkit-background-clip:text; background-clip:text;
-    color:transparent; -webkit-text-fill-color:transparent; width:fit-content;
-  }
-  @media (max-width:640px){ .h1-icon{width:40px; height:40px; font-size:1.3rem; border-radius:12px;} }
-  .sub{color:var(--muted); font-size:0.96rem; margin:0; max-width:62ch;}
   .header-top{display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;}
   .auth-area{display:flex; align-items:center; gap:10px; flex:none; padding-top:2px;}
   .auth-area img{width:28px; height:28px; border-radius:50%; flex:none; box-shadow:0 0 0 2px var(--panel), 0 0 0 3px var(--border);}
-  .auth-area .auth-name{font-size:0.85rem; font-weight:600; white-space:nowrap;}
-  .auth-area .auth-sync{font-size:0.72rem; color:var(--muted); white-space:nowrap;}
+  .auth-area .auth-name{white-space:nowrap;}
+  .auth-area .auth-sync{color:var(--muted); white-space:nowrap;}
   .auth-area button{font-size:0.85rem; padding:8px 14px;}
   @media (max-width:640px){ .header-top{flex-direction:column;} }
   /* The thin gradient strip along the top edge is the app's one recurring
@@ -69,82 +35,47 @@
      border or pseudo-element) so it still respects the card's own
      border-radius on the corners for free. */
   .card{
-    background-image:
-      linear-gradient(90deg, var(--accent3), var(--accent) 50%, var(--accent2)),
-      linear-gradient(180deg, var(--panel-hi) 0%, var(--panel) 140px);
     background-repeat:no-repeat, no-repeat;
     background-position:top left, top left;
     background-size:100% 3px, 100% 100%;
     background-color:var(--panel);
-    border:1px solid var(--border); border-radius:18px;
-    padding:25px 22px 24px; margin-bottom:18px;
-    box-shadow:var(--shadow-md);
   }
-  label{display:block; font-size:0.78rem; font-weight:700; color:var(--muted); margin-bottom:7px; text-transform:uppercase; letter-spacing:.045em;}
+  label{display:block;}
   input[type=text], input[type=number], input[type=date], select{
-    width:100%; padding:11px 13px; border-radius:11px; border:1px solid var(--border);
-    background:var(--panel2); color:var(--text); font-size:0.98rem;
-    box-shadow:inset 0 1px 2px rgba(0,0,0,.12);
-    transition:border-color .15s ease, box-shadow .15s ease;
-  }
-  input[type=text]:hover, input[type=number]:hover, select:hover{border-color:color-mix(in srgb, var(--border) 40%, var(--accent));}
-  input[type=text]:focus, input[type=number]:focus, select:focus{
-    outline:none; border-color:var(--accent); box-shadow:var(--ring), inset 0 1px 2px rgba(0,0,0,.12);
+    width:100%;
   }
   .row{display:grid; grid-template-columns:1fr; gap:14px;}
   .row3{display:grid; grid-template-columns:1.3fr 2fr 1.1fr; gap:14px;}
   @media (max-width:640px){ .row3{grid-template-columns:1fr;} }
   .field{margin-bottom:0;}
   button{
-    cursor:pointer; border:none; border-radius:11px; font-weight:700; font-size:0.96rem;
-    padding:11px 19px; background:var(--grad-accent); color:#fff;
-    box-shadow:0 1px 2px rgba(0,0,0,.15), 0 6px 18px -6px rgba(91,140,255,.5), 0 6px 18px -10px rgba(167,139,250,.4);
-    transition:transform .12s ease, box-shadow .12s ease, filter .12s ease, opacity .12s ease;
+    cursor:pointer;
   }
-  button:hover:not(:disabled){transform:translateY(-1px); filter:brightness(1.08) saturate(1.1); box-shadow:0 2px 4px rgba(0,0,0,.18), 0 10px 26px -8px rgba(91,140,255,.55), 0 10px 26px -12px rgba(167,139,250,.45);}
-  button:active:not(:disabled){transform:translateY(0); filter:brightness(0.98);}
-  button:focus-visible{outline:none; box-shadow:var(--ring), 0 1px 2px rgba(0,0,0,.15);}
-  button.secondary{
-    background:var(--panel2); border:1px solid var(--border); color:var(--text);
-    box-shadow:var(--shadow-sm);
-  }
-  button.secondary:hover:not(:disabled){background:var(--panel-hi); box-shadow:var(--shadow-sm); filter:none;}
+  button:active:not(:disabled){filter:brightness(0.98);}
   button:disabled{opacity:0.5; cursor:not-allowed; transform:none !important; filter:none !important;}
-  .actions{display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;}
-  .tabs{display:flex; gap:8px; margin-bottom:22px; flex-wrap:wrap;}
+  .actions{display:flex; flex-wrap:wrap;}
+  .tabs{margin-bottom:22px; flex-wrap:wrap;}
   /* Below ~860px, 7 tabs no longer fit even wrapped without looking cramped/clipped
      (verified against the actual tab label widths) — switch to a single horizontally
      scrollable row instead, same pattern browsers use for scrollable tab strips. */
   @media (max-width:860px){
-    .tabs{flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; scrollbar-width:thin;}
-    .tabs .tab-btn{flex:none;}
+    .tabs{overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin;}
   }
-  .tab-btn{
-    background:var(--panel); color:var(--muted); border:1px solid var(--border);
-    padding:10px 17px; border-radius:999px; font-size:0.9rem; font-weight:700;
-    box-shadow:var(--shadow-sm);
-    transition:transform .12s ease, box-shadow .12s ease, color .12s ease, background .12s ease, border-color .12s ease;
+  .tab-btn:hover:not(.active){border-color:color-mix(in srgb, var(--border) 40%, var(--accent));}
+  .tab-btn.active{ border-color:transparent;
   }
-  .tab-btn:hover:not(.active){color:var(--text); border-color:color-mix(in srgb, var(--border) 40%, var(--accent)); transform:translateY(-1px);}
-  .tab-btn.active{
-    background:var(--grad-accent); color:#fff; border-color:transparent;
-    box-shadow:0 1px 2px rgba(0,0,0,.15), 0 8px 22px -8px rgba(91,140,255,.55), 0 8px 22px -12px rgba(167,139,250,.4);
-  }
-  .tab-count{font-size:0.72rem; opacity:0.85;}
   .tab-panel{display:none;}
   .tab-panel.active{display:block;}
   .grade-badge{
-    display:inline-flex; align-items:center; gap:8px; font-size:0.85rem;
-    padding:7px 14px; border-radius:999px; font-weight:700; cursor:pointer; border:1px solid;
-    box-shadow:var(--shadow-sm); transition:transform .12s ease, box-shadow .12s ease;
+    display:inline-flex; align-items:center; gap:8px; cursor:pointer; border:1px solid; transition:transform .12s ease, box-shadow .12s ease;
   }
   .grade-badge:hover{transform:translateY(-1px); box-shadow:var(--shadow-md);}
-  .grade-badge .letter{font-size:1.15rem; line-height:1;}
-  .grade-A{background:rgba(76,175,125,0.15); color:var(--good); border-color:var(--good);}
-  .grade-B{background:rgba(76,175,125,0.1); color:var(--good); border-color:var(--good);}
-  .grade-C{background:rgba(230,185,92,0.15); color:var(--warn); border-color:var(--warn);}
-  .grade-D{background:rgba(226,104,95,0.12); color:var(--bad); border-color:var(--bad);}
-  .grade-F{background:rgba(226,104,95,0.2); color:var(--bad); border-color:var(--bad);}
+  .grade-badge .letter{line-height:1;}
+  .grade-A{background:rgba(76,175,125,0.15);}
+  .grade-B{background:rgba(76,175,125,0.1);}
+  .grade-C{background:rgba(230,185,92,0.15);}
+  .grade-D{background:rgba(226,104,95,0.12);}
+  .grade-F{background:rgba(226,104,95,0.2);}
   .grade-explain{font-size:0.8rem; color:var(--muted); margin-top:8px; padding-left:2px;}
   .grade-tagline{display:block; font-size:0.78rem; color:var(--muted); font-style:italic; margin-top:6px; padding-left:2px;}
   .confetti-burst{position:absolute; top:0; left:0; width:0; height:0; pointer-events:none; z-index:200;}
@@ -170,58 +101,41 @@
   .building-row:hover{border-color:var(--accent); transform:translateY(-1px); box-shadow:var(--shadow-sm);}
   .building-row .addr{font-weight:600;}
   .building-row .meta{font-size:0.78rem; color:var(--muted);}
-  .watchlist-card{
-    display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;
-    padding:15px; border-radius:14px; background:var(--panel2); margin-bottom:12px; border:1px solid var(--border);
-    box-shadow:var(--shadow-sm);
-  }
-  .watchlist-card .meta{font-size:0.82rem; color:var(--muted); display:flex; gap:14px; flex-wrap:wrap; margin-top:4px;}
-  .watchlist-actions{display:flex; gap:8px;}
-  .watchlist-actions button{padding:7px 12px; font-size:0.82rem;}
-  .hint{color:var(--muted); font-size:0.85rem; margin-top:6px;}
+  .hint{margin-top:6px;}
   .fun-fact{
-    margin-top:14px; padding:11px 14px; border-radius:12px; font-size:0.85rem; line-height:1.5;
-    background:var(--panel2); border:1px dashed var(--border); color:var(--muted);
+    margin-top:14px; padding:11px 14px; font-size:0.85rem; line-height:1.5; color:var(--muted);
     animation:fun-fact-in .3s ease;
   }
   @keyframes fun-fact-in{ from{opacity:0; transform:translateY(3px);} to{opacity:1; transform:translateY(0);} }
   .guess-banner{
-    background:var(--panel2); border:1px dashed var(--border); border-radius:10px;
     padding:10px 14px; font-size:0.88rem; color:var(--muted); margin-top:14px; display:none;
   }
   .guess-banner.show{display:block;}
-  a{color:var(--link); text-decoration-color:color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset:2px; transition:text-decoration-color .12s ease;}
+  a{text-decoration-color:color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset:2px; transition:text-decoration-color .12s ease;}
   a:hover{text-decoration-color:var(--link);}
-  .summary-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:6px;}
-  .stat{
-    background:linear-gradient(165deg, var(--panel-hi), var(--panel2)); border:1px solid var(--border);
-    border-radius:14px; padding:15px; box-shadow:var(--shadow-sm);
-  }
-  .stat .n{font-size:1.65rem; font-weight:800; letter-spacing:-.01em;}
-  .stat .l{font-size:0.76rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; font-weight:600;}
-  .stat.good{border-color:color-mix(in srgb, var(--good) 35%, var(--border)); background-image:linear-gradient(165deg, color-mix(in srgb, var(--good) 12%, var(--panel-hi)), var(--panel2));}
-  .stat.warn{border-color:color-mix(in srgb, var(--warn) 35%, var(--border)); background-image:linear-gradient(165deg, color-mix(in srgb, var(--warn) 12%, var(--panel-hi)), var(--panel2));}
-  .stat.bad{border-color:color-mix(in srgb, var(--bad) 35%, var(--border)); background-image:linear-gradient(165deg, color-mix(in srgb, var(--bad) 12%, var(--panel-hi)), var(--panel2));}
+  .summary-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); margin-top:6px;}
+  .stat.good{border-color:color-mix(in srgb, var(--good) 35%, var(--border));}
+  .stat.warn{border-color:color-mix(in srgb, var(--warn) 35%, var(--border));}
+  .stat.bad{border-color:color-mix(in srgb, var(--bad) 35%, var(--border));}
   .stat.good .n{color:var(--good);}
   .stat.warn .n{color:var(--warn);}
   .stat.bad .n{color:var(--bad);}
   .stat.clickable{cursor:pointer; transition:transform .14s ease, box-shadow .14s ease, border-color .14s ease;}
-  .stat.clickable:hover{transform:translateY(-3px); box-shadow:var(--shadow-md); border-color:color-mix(in srgb, var(--border) 40%, var(--accent));}
+  .stat.clickable:hover{border-color:color-mix(in srgb, var(--border) 40%, var(--accent));}
   .stat.clickable:focus-visible{outline:none; box-shadow:var(--ring);}
-  .stat.clickable.active{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset, var(--shadow-sm);}
+  .stat.clickable.active{border-color:var(--accent);}
   .stat.clickable::after{content:"click to filter ↓"; display:block; font-size:0.66rem; color:var(--muted); opacity:0; margin-top:2px; transition:opacity .12s ease;}
   .stat.clickable:hover::after{opacity:0.8;}
-  .filter-note{font-size:0.82rem; color:var(--muted); margin:10px 0 4px; padding:7px 12px; background:var(--panel2); border:1px solid var(--border); border-radius:10px; display:inline-block;}
+  .filter-note{font-size:0.82rem; color:var(--muted); margin:10px 0 4px; padding:7px 12px; display:inline-block;}
   .filter-note a{margin-left:8px; font-weight:600;}
-  .section-title{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;}
-  .section-title h2{font-size:1.12rem; margin:0; letter-spacing:-.005em;}
-  .badge{font-size:0.7rem; padding:3px 10px; border-radius:999px; background:var(--panel2); color:var(--muted); border:1px solid var(--border); font-weight:600; letter-spacing:.02em;}
+  .section-title{justify-content:space-between; flex-wrap:wrap;}
+  .badge{font-size:0.7rem; padding:3px 10px; border-radius:999px; border:1px solid var(--border); font-weight:600; letter-spacing:.02em;}
   table{width:100%; border-collapse:collapse; font-size:0.88rem;}
-  .table-scroll{max-height:420px; overflow-y:auto; margin-top:8px; border:1px solid var(--border); border-radius:12px;}
+  .table-scroll{max-height:420px; overflow-y:auto; margin-top:8px; border:1px solid var(--border);}
   .table-scroll table{margin-top:0;}
-  .table-scroll thead th{position:sticky; top:0; background:var(--panel-hi); box-shadow:0 1px 0 var(--border);}
+  .table-scroll thead th{position:sticky; top:0; box-shadow:0 1px 0 var(--border);}
   th,td{text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:top;}
-  th{color:var(--muted); font-weight:700; font-size:0.74rem; text-transform:uppercase; letter-spacing:.03em;}
+  th{font-weight:700; font-size:0.74rem; text-transform:uppercase; letter-spacing:.03em;}
   tr:last-child td{border-bottom:none;}
   tr.expandable{cursor:pointer; transition:background .1s ease;}
   tr.expandable:hover td{background:var(--panel2);}
@@ -309,10 +223,9 @@
     vertical-align: middle;
   }
   .err{color:var(--bad); font-size:0.88rem;}
-  .top-links{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+  .top-links{display:flex; flex-wrap:wrap; margin-top:10px;}
   .top-links a{
-    display:inline-block; font-size:0.85rem; padding:7px 14px; border-radius:999px;
-    border:1px solid var(--border); text-decoration:none; background:var(--panel2); font-weight:600;
+    display:inline-block;
     box-shadow:var(--shadow-sm); transition:transform .12s ease, border-color .12s ease, box-shadow .12s ease;
   }
   .top-links a:hover{transform:translateY(-1px); border-color:color-mix(in srgb, var(--border) 40%, var(--accent)); box-shadow:var(--shadow-md);}
@@ -336,13 +249,8 @@
   .terms-block .terms-body strong{color:var(--text);}
   details{margin-top:8px;}
   summary{cursor:pointer; color:var(--accent); font-size:0.85rem; font-weight:600;}
-  .disclaimer{font-size:0.82rem; color:var(--muted); background:var(--panel2); border:1px solid var(--border); border-radius:12px; padding:13px 15px; margin-top:10px;}
-  .global-year-row{
-    display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px;
-    padding:10px 14px; border-radius:12px; background:var(--panel2); border:1px dashed var(--border);
-  }
-  .global-year-row label{margin:0; text-transform:none; letter-spacing:normal; font-size:0.85rem; font-weight:700; color:var(--text);}
-  .global-year-row select{width:auto; padding:7px 10px; font-size:0.88rem;}
+  .disclaimer{font-size:0.82rem; color:var(--muted); padding:13px 15px; margin-top:10px;}
+  .global-year-row label{margin:0; text-transform:none; letter-spacing:normal;}
   .global-year-row .hint{font-size:0.8rem;}
 
   /* ============================================================
@@ -359,8 +267,6 @@
      --root tokens above.
      ============================================================ */
   .case-file-card{
-    --cf-paper:#faf9f6; --cf-panel:#ffffff; --cf-ink:#211f1a; --cf-rule:#e3e0d7;
-    --cf-accent:#7a4b1e; --cf-good:#3a6b45; --cf-warn:#9a6a1a; --cf-bad:#9c3a2b; --cf-muted:#847c6c;
     background:var(--cf-paper); border-color:var(--cf-rule); color:var(--cf-ink);
   }
   @media (prefers-color-scheme: dark){
@@ -370,8 +276,7 @@
     }
   }
   .case-file-card .cf-head{ margin-bottom:4px; }
-  .case-file-card .cf-head h2{
-    font-family:Georgia,"Times New Roman",serif; font-weight:600; font-size:1.28rem;
+  .case-file-card .cf-head h2{ font-size:1.28rem;
     color:var(--cf-ink); letter-spacing:-.01em; margin:0;
   }
   .case-file-card .cf-head .badge{
@@ -384,14 +289,6 @@
     color:var(--cf-ink); margin-top:16px;
   }
   .case-file .cf-mono{ font-family:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono","Courier New",monospace; font-variant-numeric:tabular-nums; }
-  .case-file .cf-toprow{ display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; }
-  .case-file .cf-seal{
-    width:54px; height:54px; border-radius:50%; border:2px solid var(--cf-good); color:var(--cf-good);
-    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.4rem; flex:none;
-    font-family:Georgia,"Times New Roman",serif; transform:rotate(-6deg); cursor:help;
-  }
-  .case-file .cf-seal.warn{ border-color:var(--cf-warn); color:var(--cf-warn); }
-  .case-file .cf-seal.bad{ border-color:var(--cf-bad); color:var(--cf-bad); }
   .case-file .cf-yearfield{ font-size:.8rem; }
   .case-file .cf-yearfield label{
     display:inline-block; margin-right:7px; font-weight:600; color:var(--cf-muted);
@@ -441,12 +338,8 @@
     border:6px solid transparent; border-top-color:var(--cf-panel);
   }
   .cf-tip.show{ opacity:1; }
-  @media (max-width:640px){
-    .case-file .cf-toprow{ flex-direction:column; }
-  }
 
   /* ---------- Renter Tools: calculator, lease scanner, checklist, rights ---------- */
-  .calc-result{margin-top:18px;}
   .calc-total{
     background:linear-gradient(165deg, var(--panel-hi), var(--panel2)); border:1px solid var(--border); border-radius:14px;
     padding:17px 19px; margin-bottom:14px; box-shadow:var(--shadow-sm);
@@ -676,8 +569,7 @@
     #tab-check > .card:first-child{ display:none !important; }
     a[href^="http"]::after{ content:" (" attr(href) ")"; font-size:8pt; color:#555; }
     /* But don't append the URL to internal-nav links or button-styled links */
-    a[href^="#"]::after, a.ls-open::after, .top-links a::after,
-    .commute-chip::after{ content:"" !important; }
+    a[href^="#"]::after, .top-links a::after, .commute-chip::after{ content:"" !important; }
   }
 
   /* ---------- Commute anchor ---------- */
@@ -724,37 +616,14 @@
   .aff-project .ap-actions a:hover, .aff-project .ap-actions button:hover{border-color:var(--accent);}
 
   /* ---------- Rent-stabilization banner (positive signal, green) ---------- */
-  .rent-stab-banner{
-    background:linear-gradient(135deg, rgba(76,175,125,0.14), rgba(76,175,125,0.05));
-    border:1px solid var(--good); border-radius:16px;
-    padding:17px 21px; margin-bottom:18px; box-shadow:var(--shadow-sm);
+  .rent-stab-banner{ margin-bottom:18px;
   }
-  .rent-stab-banner .rs-title{
-    font-size:1.05rem; font-weight:700; color:var(--good); margin-bottom:6px;
-    display:flex; align-items:center; gap:8px;
-  }
-  .rent-stab-banner .rs-body{ font-size:0.93rem; line-height:1.5; margin-bottom:8px; }
-  .rent-stab-banner .rs-caveat{ font-size:0.82rem; color:var(--muted); }
   .rent-stab-banner .rs-caveat a{ color:var(--link); }
 
   /* ---------- Worst Landlord Watchlist banner ---------- */
-  .worst-landlord-banner{
-    background:linear-gradient(135deg, rgba(226,104,95,0.14), rgba(226,104,95,0.05));
-    border:1px solid var(--bad); border-radius:16px;
-    padding:17px 21px; margin-bottom:18px; box-shadow:var(--shadow-sm);
+  .worst-landlord-banner{ margin-bottom:18px;
   }
-  .worst-landlord-banner .wl-title{
-    font-size:1.05rem; font-weight:700; color:var(--bad); margin-bottom:6px;
-    display:flex; align-items:center; gap:8px;
-  }
-  .worst-landlord-banner .wl-body{ font-size:0.95rem; line-height:1.5; margin-bottom:8px; }
-  .worst-landlord-banner .wl-caveat{ font-size:0.82rem; color:var(--muted); }
   .worst-landlord-banner .wl-caveat a{ color:var(--link); }
-  .worst-landlord-badge{
-    display:inline-block; font-size:0.72rem; padding:3px 9px; border-radius:999px;
-    background:var(--bad); color:#fff; font-weight:700; margin-left:6px;
-    text-transform:uppercase; letter-spacing:.03em;
-  }
 
   /* ---------- What's Nearby tab: Leaflet map + POI listings ---------- */
   .nearby-toggles{display:flex; flex-wrap:wrap; gap:8px 14px; padding:6px 0;}
@@ -830,16 +699,13 @@
      height matches its tallest cell, which left ugly gaps next to short cards
      whenever a neighboring table (e.g. an expanded details panel) ran long. */
   #results.show{
-    display:block; columns:2; column-gap:18px;
+    display:block;
   }
   #results.show .card{
-    break-inside:avoid; -webkit-column-break-inside:avoid; margin-bottom:18px;
+    break-inside:avoid; -webkit-column-break-inside:avoid;
   }
   #results.show .card.full, #results.show .disclaimer{
     column-span:all;
-  }
-  @media (max-width:860px){
-    #results.show{columns:1;}
   }
 
   /* Renter Tools was 5 full-width cards stacked top to bottom regardless of
@@ -866,62 +732,27 @@
      ===================================================================== */
 
   /* -------- Tokens -------- */
-  :root, :root[data-theme="light"]{
-    --bg:#ffffff; --panel:#ffffff; --panel2:#f5f5f7; --panel-hi:#f5f5f7;
-    --border:#d2d2d7; --text:#1d1d1f; --muted:#6e6e73;
-    --accent:#0071e3; --accent2:#0071e3; --accent3:#0071e3;
-    --good:#00873c; --warn:#af7900; --bad:#a1102a; --link:#0071e3;
-    --grad-accent:#0071e3;
-    --shadow-sm:0 1px 2px rgba(0,0,0,.05);
-    --shadow-md:0 8px 24px -8px rgba(0,0,0,.10);
-    --shadow-lg:0 20px 60px -20px rgba(0,0,0,.18);
-    --ring:0 0 0 4px rgba(0,113,227,.18);
-    --glow:none;
-  }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
-      --bg:#000000; --panel:#1c1c1e; --panel2:#0f0f10; --panel-hi:#2c2c2e;
-      --border:#2c2c2e; --text:#f5f5f7; --muted:#a1a1a6;
-      --accent:#2997ff; --accent2:#2997ff; --accent3:#2997ff;
-      --good:#4fd07a; --warn:#ffb020; --bad:#ff5c5c; --link:#2997ff;
-      --grad-accent:#2997ff;
       --shadow-md:0 8px 24px -8px rgba(0,0,0,.5);
       --shadow-lg:0 20px 60px -20px rgba(0,0,0,.6);
-      --ring:0 0 0 4px rgba(41,151,255,.28);
     }
   }
   :root[data-theme="dark"]{
-    --bg:#000000; --panel:#1c1c1e; --panel2:#0f0f10; --panel-hi:#2c2c2e;
-    --border:#2c2c2e; --text:#f5f5f7; --muted:#a1a1a6;
-    --accent:#2997ff; --accent2:#2997ff; --accent3:#2997ff;
-    --good:#4fd07a; --warn:#ffb020; --bad:#ff5c5c; --link:#2997ff;
-    --grad-accent:#2997ff;
     --shadow-md:0 8px 24px -8px rgba(0,0,0,.5);
     --shadow-lg:0 20px 60px -20px rgba(0,0,0,.6);
-    --ring:0 0 0 4px rgba(41,151,255,.28);
   }
 
   /* -------- Base type + body -------- */
   body{
-    background:var(--bg);
     color:var(--text);
-    font-family:-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-                "Helvetica Neue", "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
-    font-size:17px; line-height:1.47059;
-    letter-spacing:-.022em; font-weight:400;
-    /* Kill decorative background gradients */
-    background-image:none;
+    font-size:17px; line-height:1.47059; font-weight:400;
   }
-  ::selection{ background:var(--accent); color:#fff; }
   .wrap{ max-width:980px; padding:20px 22px 60px; }
 
   /* -------- Sticky frosted top nav (wraps existing header + tabs) -------- */
   .apple-nav{
-    position:sticky; top:0; z-index:80;
-    background:rgba(255,255,255,.80);
-    backdrop-filter:saturate(180%) blur(20px);
-    -webkit-backdrop-filter:saturate(180%) blur(20px);
-    border-bottom:1px solid rgba(0,0,0,.06);
+    position:sticky; z-index:80;
     margin:-20px -22px 32px;
     padding:14px 22px 0;
   }
@@ -930,24 +761,16 @@
       background:rgba(0,0,0,.72); border-bottom-color:rgba(255,255,255,.08);
     }
   }
-  :root[data-theme="dark"] .apple-nav{
-    background:rgba(0,0,0,.72); border-bottom-color:rgba(255,255,255,.08);
+  :root[data-theme="dark"] .apple-nav{ border-bottom-color:rgba(255,255,255,.08);
   }
 
   /* -------- Header (slimmer, no gradient text or icon block) -------- */
   header{ margin-bottom:0; }
   .h1-row{ align-items:center; gap:10px; }
-  .h1-icon{
-    width:28px; height:28px; border-radius:7px; font-size:0.8rem;
-    background:var(--text); color:var(--bg);
-    box-shadow:none;
-  }
   @media (max-width:640px){
     .h1-icon{ width:26px; height:26px; font-size:0.75rem; border-radius:6px; }
   }
-  h1{
-    font-size:clamp(20px, 3vw, 26px);
-    font-weight:600; letter-spacing:-.015em; line-height:1.15; margin:0;
+  h1{ line-height:1.15; margin:0;
     background:none; -webkit-background-clip:initial; background-clip:initial;
     color:var(--text); -webkit-text-fill-color:initial; width:auto;
   }
@@ -961,64 +784,36 @@
 
   /* -------- Tabs: Apple thin nav bar under the header -------- */
   .tabs{
-    display:flex; gap:0; margin:0 -22px; padding:0 22px;
-    border-bottom:1px solid var(--border); overflow-x:auto;
+    display:flex; margin:0 -22px; padding:0 22px; overflow-x:auto;
     scrollbar-width:none; -ms-overflow-style:none;
   }
   .tabs::-webkit-scrollbar{ display:none; }
   @media (max-width:860px){ .tabs{ flex-wrap:nowrap; padding-bottom:0; } .tabs .tab-btn{ flex:none; } }
-  .tab-btn{
-    background:transparent; color:var(--muted);
-    border:none; border-radius:0; border-bottom:2px solid transparent;
-    padding:14px 14px 12px; font-size:13px; font-weight:500;
-    letter-spacing:-.01em; box-shadow:none;
+  .tab-btn{ border-bottom:2px solid transparent; font-size:13px;
+    letter-spacing:-.01em;
     transition:color .15s ease, border-bottom-color .15s ease;
-    position:relative; top:1px; white-space:nowrap;
+    position:relative; white-space:nowrap;
   }
-  .tab-btn:hover:not(.active){
-    color:var(--text); border-bottom-color:transparent;
-    transform:none; box-shadow:none; background:transparent;
-  }
-  .tab-btn.active{
-    background:transparent; color:var(--text);
-    border-bottom-color:var(--text); box-shadow:none;
+  .tab-btn:hover:not(.active){ border-bottom-color:transparent;
+    transform:none; box-shadow:none;
   }
   .tab-count{ font-size:11px; opacity:.7; font-weight:400; }
 
   /* -------- Buttons: Apple pill -------- */
   button{
-    background:var(--accent); color:#fff;
-    border:none; border-radius:980px;
-    padding:8px 20px; font-size:14px; font-weight:400;
+    border:none;
+    padding:8px 20px; font-size:14px;
     letter-spacing:-.01em;
-    box-shadow:none;
-    transition:background .12s ease, opacity .12s ease;
   }
-  button:hover:not(:disabled){
-    background:color-mix(in srgb, var(--accent) 88%, black);
-    transform:none; filter:none; box-shadow:none;
-  }
-  button:active:not(:disabled){ transform:none; opacity:.85; }
-  button:focus-visible{
-    outline:none; box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
-  }
-  button.secondary{
-    background:var(--panel2); color:var(--text);
-    border:1px solid var(--border); box-shadow:none;
-  }
+  button:active:not(:disabled){ opacity:.85; }
   button.secondary:hover:not(:disabled){
-    background:color-mix(in srgb, var(--panel2) 80%, var(--muted));
-    filter:none; box-shadow:none;
+    filter:none;
   }
   .actions{ gap:8px; margin-top:20px; }
 
   /* -------- Cards: clean, no gradient strip -------- */
-  .card{
-    background:var(--panel); background-image:none;
-    border:1px solid var(--border); border-radius:16px;
-    box-shadow:none; padding:24px; margin-bottom:16px;
+  .card{ padding:24px; margin-bottom:16px;
   }
-  #results.show{ columns:1 !important; column-gap:0; }
   #results.show .card{ margin-bottom:16px; }
   /* Kill decorative gradient strip from top of cards */
   .card::before{ display:none; }
@@ -1029,9 +824,7 @@
     text-transform:none; letter-spacing:normal; margin-bottom:6px;
   }
   input[type=text], input[type=number], input[type=date], input[type=email], input[type=url],
-  select, textarea{
-    background:var(--panel); color:var(--text);
-    border:1px solid var(--border); border-radius:10px;
+  select, textarea{ color:var(--text);
     padding:10px 14px; font-size:15px; letter-spacing:-.005em;
     box-shadow:none;
     transition:border-color .12s ease, box-shadow .12s ease;
@@ -1040,39 +833,29 @@
     border-color:color-mix(in srgb, var(--border) 60%, var(--accent));
   }
   input[type=text]:focus, input[type=number]:focus, select:focus, textarea:focus{
-    outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 15%, transparent);
+    outline:none;
   }
 
   /* -------- Stat tiles: cleaner, no gradient -------- */
-  .stat{
-    background:var(--panel2); background-image:none;
-    border:1px solid var(--border); border-radius:12px;
-    box-shadow:none; padding:16px 18px;
-  }
-  .stat .n{ font-weight:600; letter-spacing:-.02em; font-size:1.7rem; }
+  .stat .n{ letter-spacing:-.02em; }
   .stat .l{
     text-transform:none; letter-spacing:normal; font-weight:500;
-    font-size:13px; color:var(--muted);
   }
-  .stat.good, .stat.warn, .stat.bad{ background-image:none; }
   .summary-grid{ gap:8px; }
 
   /* -------- Grade badge: cleaner chip -------- */
   .grade-badge{
-    border-radius:980px; padding:5px 12px; box-shadow:none;
-    font-weight:500; font-size:13px; letter-spacing:-.005em;
+    border-radius:980px; padding:5px 12px; font-size:13px; letter-spacing:-.005em;
   }
   .grade-badge .letter{ font-size:14px; font-weight:600; }
 
   /* -------- Top-links row (report actions) -------- */
   .top-links{ gap:8px; }
   .top-links a{
-    background:var(--panel2); border:1px solid var(--border);
     color:var(--text); border-radius:980px; padding:5px 12px;
-    font-size:12px; font-weight:500; text-decoration:none;
+    font-size:12px; text-decoration:none;
   }
-  .top-links a:hover{ background:var(--panel-hi); text-decoration:none; }
+  .top-links a:hover{ text-decoration:none; }
   .top-links .badge{
     background:transparent; border:none; color:var(--muted);
     padding:5px 0; font-size:13px; font-weight:500;
@@ -1091,17 +874,13 @@
      REPORT VIEW: SCROLL STORY LAYOUT
      Applied only to elements inside #results.
      ===================================================================== */
-  .report-hero{
-    padding:56px 0 40px; text-align:center; margin-bottom:24px;
+  .report-hero{ margin-bottom:24px;
     break-inside:avoid;
   }
-  .report-hero .eyebrow{
-    font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
-    color:var(--muted); margin:0 0 12px;
+  .report-hero .eyebrow{ margin:0 0 12px;
   }
   .report-hero .hero-title{
-    font-size:clamp(36px, 5.5vw, 64px);
-    font-weight:600; letter-spacing:-.03em; line-height:1.05;
+    font-size:clamp(36px, 5.5vw, 64px); line-height:1.05;
     margin:0 0 14px; color:var(--text); text-wrap:balance;
   }
   .report-hero .hero-sub{
@@ -1110,8 +889,7 @@
     line-height:1.4; font-weight:400; letter-spacing:-.01em;
   }
   .report-hero .rating-line{
-    display:inline-flex; align-items:center; gap:12px; flex-wrap:wrap;
-    justify-content:center; font-size:14px; color:var(--muted); margin-bottom:26px;
+    display:inline-flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:14px; color:var(--muted); margin-bottom:26px;
   }
   .report-hero .rating-line .dot{ width:4px; height:4px; border-radius:50%; background:var(--border); }
   .report-hero .rating-line b{ font-weight:600; }
@@ -1119,21 +897,18 @@
   .report-hero .rating-line b.grade-C{ color:var(--warn); }
   .report-hero .rating-line b.grade-D, .report-hero .rating-line b.grade-F{ color:var(--bad); }
   .report-hero .hero-ctas{
-    display:flex; gap:18px; justify-content:center; align-items:center;
+    display:flex; gap:18px; align-items:center;
     margin-bottom:8px; flex-wrap:wrap;
   }
-  .report-hero .hero-ctas .cta-text{
-    color:var(--accent); text-decoration:none; font-size:15px;
-    background:none; border:none; cursor:pointer; padding:8px 4px;
+  .report-hero .hero-ctas .cta-text{ text-decoration:none; font-size:15px; border:none; cursor:pointer; padding:8px 4px;
     display:inline-flex; align-items:center; gap:3px;
-    font-family:inherit; font-weight:400; letter-spacing:-.01em;
+    font-family:inherit; letter-spacing:-.01em;
   }
   .report-hero .hero-ctas .cta-text:hover{ text-decoration:underline; text-underline-offset:2px; }
   .report-hero .hero-ctas .cta-text .chev{ transition:transform .15s ease; }
   .report-hero .hero-ctas .cta-text:hover .chev{ transform:translateX(2px); }
   .report-hero .hero-ctas button{
-    background:var(--accent); color:#fff; border-radius:980px;
-    padding:11px 22px; font-size:16px; font-weight:400;
+    padding:11px 22px; font-size:16px;
   }
 
   /* Grade disc: ring gauge + letter, compact instead of one glyph filling
@@ -1141,24 +916,21 @@
   .grade-canvas{
     padding:28px 0 22px; text-align:center; break-inside:avoid;
   }
-  .grade-canvas .eyebrow{
-    font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
-    color:var(--muted); margin:0 0 14px;
+  .grade-canvas .eyebrow{ margin:0 0 14px;
   }
   .grade-disc{ display:inline-grid; place-items:center; margin:0 auto; }
   .grade-disc-ring{ grid-area:1/1; }
   .grade-disc-center{ grid-area:1/1; display:flex; flex-direction:column; align-items:center; }
   .grade-canvas .letter-huge{
-    font-size:clamp(56px, 7vw, 78px);
-    font-weight:200; line-height:.9; letter-spacing:-.03em;
-    margin:0; color:var(--good);
+    font-size:clamp(56px, 7vw, 78px); line-height:.9; letter-spacing:-.03em;
+    margin:0;
     display:block;
   }
   .grade-canvas .letter-huge.grade-A, .grade-canvas .letter-huge.grade-B{ color:var(--good); }
   .grade-canvas .letter-huge.grade-C{ color:var(--warn); }
   .grade-canvas .letter-huge.grade-D, .grade-canvas .letter-huge.grade-F{ color:var(--bad); }
   .grade-canvas .score-line{
-    font-size:clamp(22px, 2.8vw, 28px); font-weight:600; color:var(--text);
+    font-size:clamp(22px, 2.8vw, 28px); color:var(--text);
     letter-spacing:-.02em;
   }
   .grade-canvas .score-line small{ color:var(--muted); font-weight:400; font-size:.65em; margin-left:2px; }
@@ -1184,136 +956,22 @@
      3D DEPTH LAYER
      ---------------------------------------------------------------------
      Adds real dimensionality on top of the flat Apple base: multi-layer
-     shadows (Vision Pro card treatment), mousemove-driven perspective
-     tilt, gradient buttons with inset highlights, gradient-shaded grade
-     letter, and a 3D-styled grade disk in the report hero. Everything
-     opt-out via prefers-reduced-motion where it involves animation.
+     shadows (Vision Pro card treatment), gradient buttons with
+     inset highlights and a gradient-shaded grade letter.
      ===================================================================== */
 
-  /* Multi-layer shadow tokens — softer, stacked shadows read as "elevated" more
-     convincingly than a single big blur. Same recipe Apple uses on their product
-     cards (Vision Pro / iPhone landing pages). */
-  :root, :root[data-theme="light"]{
-    --shadow-elev-1:
-      0 1px 2px rgba(0,0,0,.04),
-      0 2px 6px rgba(0,0,0,.05),
-      0 6px 16px rgba(0,0,0,.04);
-    --shadow-elev-2:
-      0 1px 3px rgba(0,0,0,.05),
-      0 6px 14px rgba(0,0,0,.07),
-      0 16px 40px rgba(0,0,0,.08);
-    --shadow-elev-hover:
-      0 2px 6px rgba(0,0,0,.08),
-      0 16px 36px rgba(0,0,0,.12),
-      0 32px 80px rgba(0,0,0,.14);
-    --shadow-btn-primary:
-      0 1px 0 rgba(255,255,255,.35) inset,
-      0 -1px 0 rgba(0,0,0,.08) inset,
-      0 1px 2px rgba(0,113,227,.24),
-      0 6px 16px rgba(0,113,227,.22);
-  }
-  @media (prefers-color-scheme: dark){
-    :root:not([data-theme="light"]){
-      --shadow-elev-1:
-        0 1px 2px rgba(0,0,0,.5),
-        0 4px 10px rgba(0,0,0,.35),
-        0 12px 28px rgba(0,0,0,.32);
-      --shadow-elev-2:
-        0 2px 4px rgba(0,0,0,.55),
-        0 10px 24px rgba(0,0,0,.45),
-        0 24px 60px rgba(0,0,0,.40);
-      --shadow-elev-hover:
-        0 4px 8px rgba(0,0,0,.6),
-        0 20px 48px rgba(0,0,0,.55),
-        0 40px 100px rgba(0,0,0,.5);
-      --shadow-btn-primary:
-        0 1px 0 rgba(255,255,255,.15) inset,
-        0 -1px 0 rgba(0,0,0,.2) inset,
-        0 1px 2px rgba(41,151,255,.35),
-        0 6px 20px rgba(41,151,255,.30);
-    }
-  }
-  :root[data-theme="dark"]{
-    --shadow-elev-1:
-      0 1px 2px rgba(0,0,0,.5),
-      0 4px 10px rgba(0,0,0,.35),
-      0 12px 28px rgba(0,0,0,.32);
-    --shadow-elev-2:
-      0 2px 4px rgba(0,0,0,.55),
-      0 10px 24px rgba(0,0,0,.45),
-      0 24px 60px rgba(0,0,0,.40);
-    --shadow-elev-hover:
-      0 4px 8px rgba(0,0,0,.6),
-      0 20px 48px rgba(0,0,0,.55),
-      0 40px 100px rgba(0,0,0,.5);
-    --shadow-btn-primary:
-      0 1px 0 rgba(255,255,255,.15) inset,
-      0 -1px 0 rgba(0,0,0,.2) inset,
-      0 1px 2px rgba(41,151,255,.35),
-      0 6px 20px rgba(41,151,255,.30);
-  }
-
-  /* Cards — real elevation + hover lift + subtle mousemove perspective tilt
-     (the tilt is driven from JS, this rule handles the transition). */
-  .card{
-    box-shadow:var(--shadow-elev-2);
-    transform:translateZ(0);
-    transform-style:preserve-3d;
-    transition:transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s cubic-bezier(.2,.7,.2,1);
-    will-change:transform;
-  }
-  .card:hover{ box-shadow:var(--shadow-elev-hover); }
-  /* The mousemove handler sets custom properties --tilt-x/--tilt-y/--lift so
-     the whole tilt+lift+perspective composition lives in CSS. Base state is
-     identity — no transform is applied until JS sets the properties. */
-  .card[data-tilt-active]{
-    transform:
-      perspective(1200px)
-      rotateX(var(--tilt-x, 0deg))
-      rotateY(var(--tilt-y, 0deg))
-      translateY(var(--lift, 0px));
-  }
-  @media (prefers-reduced-motion: reduce){
-    .card, .card[data-tilt-active]{ transform:none !important; transition:box-shadow .2s ease; }
-  }
-  .card.no-tilt, .card.no-tilt[data-tilt-active]{ transform:none !important; }
-  /* Cards with a scoped darker/glass surface get a hairline top highlight so
-     the "raised material" reads. */
-  .card::after{
-    content:""; position:absolute; inset:0 0 auto 0; height:1px; pointer-events:none;
-    background:linear-gradient(90deg, transparent, rgba(255,255,255,.06) 20%, rgba(255,255,255,.06) 80%, transparent);
-    border-radius:16px 16px 0 0;
-  }
-  :root[data-theme="light"] .card::after,
-  :root:not([data-theme="dark"]) .card::after{
-    background:linear-gradient(90deg, transparent, rgba(255,255,255,.9) 20%, rgba(255,255,255,.9) 80%, transparent);
-    opacity:.5;
-  }
+  /* isolation keeps each card's z-indexes to itself. */
+  .card{ isolation:isolate; }
   .card{ position:relative; overflow:hidden; }
 
   /* Buttons — gradient fill + inset highlight + drop-shadow "floating" effect.
      The primary button gets a signature blue depth; secondary buttons stay
      flatter (they're supporting actions, not focal). */
   button{
-    background:linear-gradient(180deg,
-      color-mix(in srgb, var(--accent) 92%, white) 0%,
-      var(--accent) 55%,
-      color-mix(in srgb, var(--accent) 92%, black) 100%);
-    box-shadow:var(--shadow-btn-primary);
     transform:translateZ(0);
     transition:transform .15s cubic-bezier(.2,.7,.2,1), box-shadow .15s cubic-bezier(.2,.7,.2,1), filter .15s ease;
   }
   button:hover:not(:disabled){
-    background:linear-gradient(180deg,
-      color-mix(in srgb, var(--accent) 96%, white) 0%,
-      color-mix(in srgb, var(--accent) 90%, white) 55%,
-      var(--accent) 100%);
-    box-shadow:
-      0 1px 0 rgba(255,255,255,.4) inset,
-      0 -1px 0 rgba(0,0,0,.1) inset,
-      0 2px 4px rgba(0,113,227,.28),
-      0 10px 24px rgba(0,113,227,.28);
-    transform:translateY(-1px);
     filter:none;
   }
   button:active:not(:disabled){
@@ -1323,7 +981,6 @@
       0 1px 2px rgba(0,113,227,.15);
   }
   button.secondary{
-    background:linear-gradient(180deg, var(--panel) 0%, var(--panel2) 100%);
     box-shadow:
       0 1px 0 rgba(255,255,255,.06) inset,
       var(--shadow-elev-1);
@@ -1335,7 +992,6 @@
       var(--shadow-elev-1);
   }
   button.secondary:hover:not(:disabled){
-    background:linear-gradient(180deg, var(--panel) 0%, var(--panel-hi) 100%);
     box-shadow:
       0 1px 0 rgba(255,255,255,.1) inset,
       var(--shadow-elev-2);
@@ -1350,15 +1006,8 @@
   /* Giant grade letter — gradient fill + drop shadow makes it read as a
      dimensional object floating above the page instead of a flat glyph. */
   .grade-canvas .letter-huge{
-    background:linear-gradient(180deg,
-      color-mix(in srgb, currentColor 40%, white) 0%,
-      currentColor 45%,
-      color-mix(in srgb, currentColor 70%, black) 100%);
     -webkit-background-clip:text; background-clip:text;
-    color:transparent; -webkit-text-fill-color:transparent;
-    filter:
-      drop-shadow(0 8px 18px rgba(0,0,0,.10))
-      drop-shadow(0 28px 40px color-mix(in srgb, var(--good) 40%, transparent));
+    color:transparent;
     transition:filter .35s ease;
   }
   .grade-canvas .letter-huge.grade-A,
@@ -1385,54 +1034,8 @@
       drop-shadow(0 28px 60px color-mix(in srgb, var(--good) 55%, transparent));
   }
 
-  /* Grade "disk" — a raised, dimensional badge accompanying the giant letter.
-     Radial gradient for shading + drop shadow. Sized modestly so it doesn't
-     upstage the letter; sits beneath it as a secondary marker. */
-  .grade-disk{
-    display:inline-flex; align-items:center; justify-content:center;
-    width:72px; height:72px; border-radius:50%;
-    background:radial-gradient(circle at 30% 25%,
-      color-mix(in srgb, var(--good) 55%, white) 0%,
-      var(--good) 45%,
-      color-mix(in srgb, var(--good) 75%, black) 100%);
-    color:#fff; font-size:1.4rem; font-weight:700; letter-spacing:-.02em;
-    box-shadow:
-      0 1px 0 rgba(255,255,255,.4) inset,
-      0 -2px 6px rgba(0,0,0,.15) inset,
-      0 4px 10px rgba(0,0,0,.15),
-      0 16px 32px color-mix(in srgb, var(--good) 45%, transparent);
-    margin:14px auto 0;
-    text-shadow:0 1px 1px rgba(0,0,0,.15);
-    transform:translateZ(0);
-  }
-  .grade-disk.grade-C{
-    background:radial-gradient(circle at 30% 25%,
-      color-mix(in srgb, var(--warn) 55%, white) 0%,
-      var(--warn) 45%,
-      color-mix(in srgb, var(--warn) 75%, black) 100%);
-    box-shadow:
-      0 1px 0 rgba(255,255,255,.4) inset,
-      0 -2px 6px rgba(0,0,0,.15) inset,
-      0 4px 10px rgba(0,0,0,.15),
-      0 16px 32px color-mix(in srgb, var(--warn) 45%, transparent);
-  }
-  .grade-disk.grade-D, .grade-disk.grade-F{
-    background:radial-gradient(circle at 30% 25%,
-      color-mix(in srgb, var(--bad) 55%, white) 0%,
-      var(--bad) 45%,
-      color-mix(in srgb, var(--bad) 75%, black) 100%);
-    box-shadow:
-      0 1px 0 rgba(255,255,255,.4) inset,
-      0 -2px 6px rgba(0,0,0,.15) inset,
-      0 4px 10px rgba(0,0,0,.15),
-      0 16px 32px color-mix(in srgb, var(--bad) 45%, transparent);
-  }
-
   /* Signal chips inside a card get subtle gradient depth */
   .stat{
-    background:linear-gradient(180deg,
-      color-mix(in srgb, var(--panel2) 92%, white) 0%,
-      var(--panel2) 100%);
     box-shadow:var(--shadow-elev-1);
   }
   :root[data-theme="dark"] .stat,
@@ -1445,7 +1048,6 @@
     box-shadow:var(--shadow-elev-1);
   }
 
-
   /* =====================================================================
      QA/QC PASS: eyebrow labels, slim top-links, external-sources drawer,
      redesigned section-title, mobile-responsive nav.
@@ -1455,9 +1057,7 @@
      product-page pattern (e.g. "iPhone 15" eyebrow above headline). Replaces
      the old inline agency chip badge that sat next to the h2. */
   .eyebrow-label{
-    display:block;
-    font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
-    color:var(--muted); margin-bottom:6px; line-height:1.2;
+    display:block; margin-bottom:6px; line-height:1.2;
   }
 
   /* Restructure .section-title so anything containing an .eyebrow-label stacks
@@ -1472,7 +1072,7 @@
     flex-direction:row; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
   }
   .section-title h2{
-    font-size:22px; font-weight:600; letter-spacing:-.015em; line-height:1.15;
+    font-size:22px; line-height:1.15;
     margin:0; color:var(--text);
   }
 
@@ -1586,23 +1186,11 @@
     background:transparent !important;
     background-image:none !important;
     border:none !important;
-    border-top:1px solid var(--border) !important;
     border-radius:0 !important;
     box-shadow:none !important;
-    padding:72px 24px !important;
     margin:0 !important;
     overflow:visible !important;
     position:relative;
-  }
-  /* Remove the raised-material hairline highlight ::after — reads as a card
-     surface, which we're moving away from for chapters. */
-  #results .card:not(.case-file-card):not(.worst-landlord-banner):not(.rent-stab-banner):not(.external-sources)::after{
-    display:none !important;
-  }
-  /* Kill mousemove tilt for scroll-story sections — chapters aren't discrete
-     objects; the tilt read strange on wide, tall sections. */
-  #results .card:not(.case-file-card):not(.worst-landlord-banner):not(.rent-stab-banner):not(.external-sources):hover{
-    transform:none !important;
   }
   /* First scroll-story card right after the grade canvas gets no top border. */
   #results .grade-canvas + .card,
@@ -1613,18 +1201,9 @@
   }
 
   /* Section-title becomes a centered chapter opener for non-casefile cards */
-  #results .card:not(.case-file-card):not(.external-sources) .section-title{
-    align-items:center;
-    text-align:center;
-    margin-bottom:32px;
-  }
   #results .card:not(.case-file-card):not(.external-sources) .section-title h2{
-    font-size:clamp(28px, 4vw, 44px);
-    letter-spacing:-.02em;
     line-height:1.1;
-    max-width:22ch;
     text-wrap:balance;
-    font-weight:600;
   }
   #results .card:not(.case-file-card):not(.external-sources) .section-title .eyebrow-label{
     margin-bottom:10px;
@@ -1633,18 +1212,15 @@
   /* Body content in scroll-story sections — max-width'd, centered container so
      lines don't stretch across a 980px viewport. Left-aligned inside for
      data-density sections (tables, lists). */
-  #results .card:not(.case-file-card):not(.external-sources):not(#sec-listings) > .body{
-    max-width:820px; margin:0 auto;
+  #results .card:not(.case-file-card):not(.external-sources):not(#sec-listings) > .body{ margin:0 auto;
   }
   /* Listings section: 4 horizontal chip links look best full-width */
-  #results #sec-listings .top-links{ justify-content:center; }
-  #results #sec-listings > .hint{ text-align:center; max-width:640px; margin:14px auto 0; }
+  #results #sec-listings > .hint{ max-width:640px; margin:14px auto 0; }
 
   /* Red Flags list is often short — center it visually */
   #results #sec-redflags .body > ul{
     display:inline-block; text-align:left; padding-left:22px;
   }
-  #results #sec-redflags .body > p{ text-align:center; }
 
   /* Apple-restraint restyle for Worst Landlord + Rent Stab banners.
      Old style used a heavy 2px colored border + strong colored bg. New style
@@ -1655,11 +1231,8 @@
     background:var(--panel) !important;
     border:1px solid var(--border) !important;
     border-left:3px solid var(--bad) !important;
-    border-radius:12px !important;
     padding:20px 24px !important;
-    box-shadow:var(--shadow-elev-1) !important;
     margin:0 auto 20px !important;
-    max-width:820px;
   }
   .rent-stab-banner{ border-left-color:var(--good) !important; }
   .worst-landlord-banner .wl-title,
@@ -1731,7 +1304,6 @@
   .geo-item:hover, .geo-item.active { background: #f5f5f7; }
   .geo-item .geo-pin { color: #86868b; font-size: 11px; flex-shrink: 0; }
   .geo-item .geo-label { flex: 1; }
-  .geo-item .geo-hint { color: #86868b; font-size: 12px; }
 
   /* JustFix Who Owns What portfolio card */
   .wow-portfolio { padding: 6px 0; }
@@ -1783,7 +1355,6 @@
   .sun-card .sun-tile .sr .val, .sun-card .sun-tile .ss .val { color: #1d1d1f; font-variant-numeric: tabular-nums; }
   .sun-card .sun-guidance { font-size: 13px; color: #424245; line-height: 1.5; }
 
-
   /* =====================================================================
      VISUAL REFRESH (2026): background texture, icon badges, score gauges,
      hero illustration. Appended as its own layer (same pattern as the
@@ -1800,10 +1371,6 @@
      (6-10% opacity) so text contrast and existing shadows are unaffected. */
   body{
     background-color:var(--bg);
-    background-image:
-      radial-gradient(1000px 620px at 8% -10%, rgba(0,113,227,.07), transparent 60%),
-      radial-gradient(900px 620px at 100% 0%, rgba(124,92,240,.06), transparent 55%),
-      radial-gradient(850px 600px at 15% 100%, rgba(15,138,114,.055), transparent 55%);
     background-repeat:no-repeat;
     background-attachment:fixed, fixed, fixed;
   }
@@ -1814,12 +1381,6 @@
         radial-gradient(900px 620px at 100% 0%, rgba(151,92,255,.11), transparent 55%),
         radial-gradient(850px 600px at 15% 100%, rgba(79,208,122,.09), transparent 55%);
     }
-  }
-  :root[data-theme="dark"] body{
-    background-image:
-      radial-gradient(1000px 620px at 8% -10%, rgba(41,151,255,.13), transparent 60%),
-      radial-gradient(900px 620px at 100% 0%, rgba(151,92,255,.11), transparent 55%),
-      radial-gradient(850px 600px at 15% 100%, rgba(79,208,122,.09), transparent 55%);
   }
   /* Fixed backgrounds are expensive/buggy on mobile Safari — scroll normally there. */
   @media (max-width:860px){
@@ -1834,16 +1395,8 @@
   .card-head .section-title{ margin-bottom:0; flex:1; min-width:0; }
   .icon-badge{
     display:flex; align-items:center; justify-content:center; flex-shrink:0;
-    width:36px; height:36px; border-radius:11px; font-size:17px; line-height:1;
-    box-shadow:0 3px 8px -3px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.25);
+    width:36px; height:36px; font-size:17px; line-height:1;
   }
-  .icon-badge.hue-1{ background:linear-gradient(135deg,#5b8cff,#3465e0); }
-  .icon-badge.hue-2{ background:linear-gradient(135deg,#a78bfa,#7c5cf0); }
-  .icon-badge.hue-3{ background:linear-gradient(135deg,#22d3ee,#0f8a72); }
-  .icon-badge.hue-4{ background:linear-gradient(135deg,#ffb072,#e6862e); }
-  .icon-badge.hue-5{ background:linear-gradient(135deg,#f9829f,#c13c5a); }
-  .icon-badge.hue-6{ background:linear-gradient(135deg,#6bd6a8,#1e8a56); }
-  .icon-badge.hue-7{ background:linear-gradient(135deg,#8ea9ff,#4a5fd9); }
 
   /* -------- Score gauges (Building Grade + Livability Score) -------- */
   /* A circular SVG progress ring replacing the old flat letter-on-white-glow
@@ -1915,7 +1468,7 @@
      ring instead of a legible letter — reset to a plain solid fill here. */
   .grade-disc-center .letter-huge{
     background:none; -webkit-background-clip:initial; background-clip:initial;
-    -webkit-text-fill-color:currentColor; color:var(--text) !important;
+    -webkit-text-fill-color:currentColor;
     filter:none;
   }
 
@@ -1924,10 +1477,9 @@
      free) sitting behind the report-hero text as a low-opacity skyline
      silhouette — the single biggest "this used to be a blank white box"
      fix on the page. */
-  .report-hero{ position:relative; overflow:hidden; border-radius:20px; }
+  .report-hero{ position:relative; overflow:hidden; }
   .report-hero .hero-skyline{
-    position:absolute; left:0; right:0; bottom:0; height:64%;
-    opacity:.16; pointer-events:none; color:var(--accent);
+    position:absolute; left:0; right:0; bottom:0; height:64%; pointer-events:none;
   }
   :root:not([data-theme="light"]) .report-hero .hero-skyline{ opacity:.22; }
   :root[data-theme="dark"] .report-hero .hero-skyline{ opacity:.22; }
@@ -2044,8 +1596,7 @@
   ::selection{ background:var(--line-yellow); color:#111; }
 
   /* -------- Header: thick black rule, round red bullet -------- */
-  .apple-nav, :root:not([data-theme="light"]) .apple-nav, :root[data-theme="dark"] .apple-nav{
-    background:var(--bg); backdrop-filter:none; -webkit-backdrop-filter:none;
+  .apple-nav, :root:not([data-theme="light"]) .apple-nav, :root[data-theme="dark"] .apple-nav{ backdrop-filter:none; -webkit-backdrop-filter:none;
     border-top:10px solid var(--rule); border-bottom:1px solid var(--border);
   }
   h1{ font-weight:800; letter-spacing:-.025em; font-size:clamp(22px, 3.2vw, 30px); }
@@ -2060,8 +1611,8 @@
     border:none; border-radius:999px; padding:9px 14px; top:0;
     font-weight:600; color:var(--text); background:var(--panel2);
   }
-  .tab-btn:hover:not(.active){ background:var(--panel-hi); color:var(--text); }
-  .tab-btn.active{ background:var(--text); color:var(--bg); border-bottom-color:transparent; }
+  .tab-btn:hover:not(.active){ color:var(--text); }
+  .tab-btn.active{ border-bottom-color:transparent; }
 
   /* -------- Buttons -------- */
   button, .report-hero .hero-ctas button{
@@ -2078,12 +1629,11 @@
   .report-hero .hero-ctas .cta-text:hover{ background:none; color:var(--link); }
 
   /* -------- Cards: flat, heavy top rule, no tilt -------- */
-  .card, .card:hover, .card[data-tilt-active]{
+  .card, .card:hover{
     background:var(--panel); background-image:none;
     border:1px solid var(--border); border-top:4px solid var(--rule); border-radius:6px;
     box-shadow:none; transform:none !important;
   }
-  .card::after{ display:none; }
   .section-title h2{ font-weight:800; letter-spacing:-.02em; }
   .eyebrow-label, .report-hero .eyebrow, .grade-canvas .eyebrow{ color:var(--muted); letter-spacing:.02em; text-transform:none; font-size:13px; font-weight:600; }
 
@@ -2142,7 +1692,6 @@
     --cf-accent:var(--line-blue); --cf-good:var(--good); --cf-warn:var(--warn); --cf-bad:var(--bad); --cf-muted:var(--muted);
   }
   .case-file-card .cf-head h2{ font-family:"Inter Tight", Inter, sans-serif; font-weight:800; }
-  .case-file .cf-seal{ font-family:"Inter Tight", Inter, sans-serif; font-weight:800; transform:none; border-width:3px; }
 
   /* -------- Misc surfaces -------- */
   .badge{ background:var(--panel2); border-color:transparent; color:var(--text); }
@@ -2172,7 +1721,7 @@
   .tr-heat{ display:grid; grid-template-columns:3em repeat(12, minmax(0,1fr)); gap:3px; font-size:12px; }
   .tr-heat .tr-m{ text-align:center; color:var(--muted); }
   .tr-heat .tr-hy{ color:var(--muted); align-self:center; }
-  .tr-heat i{ display:block; height:22px; border-radius:50%; aspect-ratio:1; margin:auto; max-width:100%; background:var(--panel2); }
+  .tr-heat i{ display:block; border-radius:50%; aspect-ratio:1; margin:auto; background:var(--panel2); }
   .tr-heat i.lv1{ background:#f8c4c1; }
   .tr-heat i.lv2{ background:#f38a83; }
   .tr-heat i.lv3{ background:var(--line-red); }
@@ -2203,11 +1752,9 @@
   /* Grade gauge: the ring stays, its center becomes a solid subway bullet. */
   .grade-disc, .grade-disc.grade-A, .grade-disc.grade-B, .grade-disc.grade-C, .grade-disc.grade-D, .grade-disc.grade-F{ background:none; border:none; }
   .grade-disc-center{
-    width:156px; height:156px; border-radius:50%; justify-content:center;
-    background:var(--line-green); color:#fff;
+    width:156px; height:156px; border-radius:50%; justify-content:center; color:#fff;
   }
   .grade-disc.grade-C .grade-disc-center{ background:var(--line-orange); }
-  .grade-disc.grade-D .grade-disc-center, .grade-disc.grade-F .grade-disc-center{ background:var(--line-red); }
   .grade-disc-center .letter-huge{ color:#fff !important; line-height:1; }
   .grade-disc-center .score-line, .grade-disc-center .score-line small{ color:#fff; font-size:18px; }
   #results .card:not(.case-file-card):not(.external-sources) .section-title h2{ font-size:clamp(24px, 2.8vw, 34px); }
@@ -2300,7 +1847,7 @@
   .wc-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:18px 28px; margin:18px 0 26px; }
   .wc-chart{ border-top:4px solid var(--text); padding-top:10px; min-width:0; }
   .wc-chart h3{ font:800 15px/1.2 "Inter Tight", Inter, system-ui, sans-serif; letter-spacing:-.01em; margin:0 0 10px; }
-  .wc-row{ display:grid; grid-template-columns:12px minmax(0, 8.5em) minmax(0,1fr) auto; align-items:center; gap:8px; font-size:13px; padding:3px 0; }
+  .wc-row{ display:grid; align-items:center; gap:8px; font-size:13px; padding:3px 0; }
   .wc-dot{ width:12px; height:12px; border-radius:50%; }
   .wc-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .wc-track{ height:14px; background:var(--panel2); border-radius:999px; overflow:hidden; }

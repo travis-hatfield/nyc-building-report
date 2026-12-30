@@ -35,15 +35,9 @@ function getYear(dateString){
   return dt.getFullYear();
 }
 
-function getYearRange(rows){
-  const years = rows.map(r => getYear(r.novissueddate||r.inspectiondate)).filter(y => y);
-  if(!years.length) return {min: new Date().getFullYear(), max: new Date().getFullYear()};
-  return {min: Math.min(...years), max: Math.max(...years)};
-}
-// Same idea as getYearRange, but for sections keyed off a single arbitrary date field
-// (e.g. DOB complaints' date_entered) instead of the violations-specific fields.
-function getYearRange2(rows, dateField){
-  const years = rows.map(r => getYear(r[dateField])).filter(y => y);
+// First and last year on file; dateOf picks each row's date.
+function getYearRange(rows, dateOf){
+  const years = rows.map(r => getYear(dateOf(r))).filter(y => y);
   if(!years.length) return {min: new Date().getFullYear(), max: new Date().getFullYear()};
   return {min: Math.min(...years), max: Math.max(...years)};
 }

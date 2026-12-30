@@ -539,7 +539,7 @@ watchlistContainer.addEventListener('click', e => {
     return;
   }
   const removeListingBtn = e.target.closest('.remove-listing-btn');
-  if(removeListingBtn){ setWatchlistListingUrl(removeListingBtn.dataset.id, ''); return; }
+  if(removeListingBtn){ setWatchlistListingUrl(removeListingBtn.dataset.id, ''); }
 });
 watchlistContainer.addEventListener('change', e => {
   const rentInput = e.target.closest('.cmp-rent');

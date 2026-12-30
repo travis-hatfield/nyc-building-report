@@ -447,6 +447,25 @@ async function testWatchlistCommute(){
   window.close();
 }
 
+async function testStationsRetry(){
+  console.log('\nSubway stations: a failed download is tried again');
+  let calls = 0;
+  const window = newApp(() => async (url) => {
+    if(!String(url).includes('39hk-dx4f')) return { ok:true, status:200, json: async () => [] };
+    if(++calls === 1) return { ok:false, status:503, json: async () => ({}) };
+    return { ok:true, status:200, json: async () => [
+      {stop_name:'Far', daytime_routes:'1', gtfs_latitude:'40.80', gtfs_longitude:'-73.96', complex_id:'2'},
+      {stop_name:'Near', daytime_routes:'A C', gtfs_latitude:'40.7601', gtfs_longitude:'-73.98', complex_id:'1'},
+      {stop_name:'Near, other platform', daytime_routes:'E', gtfs_latitude:'40.7602', gtfs_longitude:'-73.98', complex_id:'1'}] };
+  });
+  await wait(100);
+  const here = {lat:40.76, lon:-73.98};
+  await window.fetchNearestSubwayStations(here).catch(() => {});
+  const found = await window.fetchNearestSubwayStations(here).catch(() => []);
+  check('the next report gets the stations, one per complex, nearest first', calls === 2 && found.map(s => s.name).join() === 'Near,Far');
+  window.close();
+}
+
 async function testWatchlistCompareGrid(){
   console.log('\nWatchlist: compare charts');
   const window = newApp(() => async () => ({ ok:true, status:200, json: async () => [] }));
@@ -587,7 +606,7 @@ async function testAppScriptsLoad(){
     url: 'http://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(window){
       window.fetch = () => Promise.reject(new Error('offline'));
-      // A desktop mouse, so the card-tilt handlers get wired up.
+      // A desktop mouse, so any pointer-only handlers get wired up.
       window.matchMedia = q => ({matches: q === '(pointer: fine)', addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}});
     }
   });
@@ -595,7 +614,7 @@ async function testAppScriptsLoad(){
   check('no script errors on load', errors.length === 0 || (console.error(errors.join('\n')), false));
   check('Scout hooks are exposed', typeof dom.window.__nyc?.buildingSummary === 'function');
   // The pointer leaving the window fires mouseleave with the document as target.
-  // The card-tilt handler used to call closest() on it and throw.
+  // A handler once called closest() on it and threw.
   dom.window.document.dispatchEvent(new dom.window.MouseEvent('mouseleave'));
   await wait(10);
   check('mouse leaving the window throws no error', errors.length === 0 || (console.error(errors.join('\n')), false));
@@ -1105,6 +1124,7 @@ async function testInlineFormErrors(){
   await testBuildingAlerts();
   await testWatchlistCommute();
   await testBlockMap();
+  await testStationsRetry();
   await testWatchlistCompareGrid();
   await testNearbyFetchesOnlySelectedCategories();
   await testNearbyShowsProxyResults();

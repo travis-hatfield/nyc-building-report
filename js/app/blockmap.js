@@ -17,14 +17,10 @@ const BLOCK_CATS = [
 function blockCategory(type){ return BLOCK_CATS.find(c => c.re.test(type || '')).key; }
 
 async function fetchBlock311(coords){
-  const latD = BLOCK_MAP_RADIUS_MI / 69;
-  const lonD = BLOCK_MAP_RADIUS_MI / (69 * Math.cos(coords.lat * Math.PI / 180));
-  const since = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  const since = isoDaysAgo(365);
   const {rows} = await socrataGet('erm2-nwe9', new URLSearchParams({
     '$select': 'latitude,longitude,complaint_type,incident_address',
-    '$where': `latitude between ${coords.lat - latD} and ${coords.lat + latD} ` +
-              `AND longitude between ${coords.lon - lonD} and ${coords.lon + lonD} ` +
-              `AND created_date > '${since}T00:00:00'`,
+    '$where': `${boxWhere(coords, BLOCK_MAP_RADIUS_MI)} AND created_date > '${since}T00:00:00'`,
     '$limit': String(BLOCK_MAP_LIMIT)
   }));
   return rows;
@@ -32,13 +28,9 @@ async function fetchBlock311(coords){
 
 // Open HPD violations around the building, one row per building.
 async function fetchBlockViolations(coords){
-  const latD = BLOCK_MAP_RADIUS_MI / 69;
-  const lonD = BLOCK_MAP_RADIUS_MI / (69 * Math.cos(coords.lat * Math.PI / 180));
   const {rows} = await socrataGet('wvxf-dwi5', new URLSearchParams({
     '$select': 'latitude,longitude,housenumber,streetname,count(*) as n',
-    '$where': `latitude between ${coords.lat - latD} and ${coords.lat + latD} ` +
-              `AND longitude between ${coords.lon - lonD} and ${coords.lon + lonD} ` +
-              `AND violationstatus='Open'`,
+    '$where': `${boxWhere(coords, BLOCK_MAP_RADIUS_MI)} AND violationstatus='Open'`,
     '$group': 'latitude,longitude,housenumber,streetname',
     '$limit': '500'
   }));
