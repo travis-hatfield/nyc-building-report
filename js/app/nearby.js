@@ -276,6 +276,36 @@ async function fetchOverpassViaProxy(query){
   }
 }
 
+// Some mirrors refuse or time out on our server while answering a browser in two seconds
+// (seen Dec 30 2026), so when the proxy fails or is slow the browser asks these itself.
+// The overpass-api.de mirrors are not here: they block browser requests.
+const OVERPASS_DIRECT = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS_DIRECT_AFTER_MS = 4000;
+async function fetchOverpassDirect(url, query){
+  const res = await fetch(url + '?data=' + encodeURIComponent(query), {signal: AbortSignal.timeout(20000)});
+  if(!res.ok) throw new Error(`Overpass mirror returned ${res.status}`);
+  const data = await res.json();
+  // Empty can mean a mirror without its database, so leave "nothing here" to the proxy.
+  if(!data.elements || !data.elements.length || /error/i.test(data.remark || '')) throw new Error('No answer from mirror');
+  return data.elements;
+}
+function fetchOverpass(query){
+  return new Promise((resolve, reject) => {
+    let direct = null;
+    const goDirect = () => {
+      if(!direct){
+        direct = Promise.any(OVERPASS_DIRECT.map(url => fetchOverpassDirect(url, query)));
+        direct.then(resolve, () => {}); // both failed: the proxy's answer decides
+      }
+      return direct;
+    };
+    const timer = setTimeout(goDirect, OVERPASS_DIRECT_AFTER_MS);
+    fetchOverpassViaProxy(query).then(
+      elements => { clearTimeout(timer); resolve(elements); },
+      err => { clearTimeout(timer); goDirect().catch(() => reject(err)); });
+  });
+}
+
 // Shortest distance in miles from a point to an outline (an array of {lat, lon}). Flat
 // geometry is accurate enough at walking distances.
 function milesToOutline(lat, lon, outline){
@@ -325,7 +355,7 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
   const query = `[out:json][timeout:25][bbox:${bbox}];`
     + (others.length ? `(${select(others)});out center;` : '')
     + (cats.includes('parks') ? `(${select(['parks'])});out geom;` : '');
-  const elements = await fetchOverpassViaProxy(query);
+  const elements = await fetchOverpass(query);
   // Tag each element with its category based on which OSM tag it matched, so
   // the renderer can color-code without re-running the tag logic.
   const categorize = el => {
