@@ -1,5 +1,7 @@
-// Vercel serverless function — POST /api/overpass
-// Body: {query: "<overpass QL string>"}
+// Vercel serverless function: GET /api/overpass?query=<overpass QL string>
+// GET so Vercel's edge can cache the answer, which it never does for a POST. The mirrors
+// often take 10 to 20 seconds, so a shared answer is the difference that matters.
+// POST with {query} still works for pages opened before this changed.
 //
 // This exists because Overpass's public mirrors are inconsistent about CORS —
 // they respond with Access-Control-Allow-Origin on a curl OPTIONS preflight
@@ -109,15 +111,15 @@ module.exports = async (req, res) => {
   // Same-origin browsers don't need this, but keeping it explicit means the
   // response is uniform whether it's hit from the app or a debug curl.
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if(req.method === 'OPTIONS'){ res.status(204).end(); return; }
-  if(req.method !== 'POST'){
-    res.status(405).json({error: 'POST only'});
+  if(req.method !== 'GET' && req.method !== 'POST'){
+    res.status(405).json({error: 'GET or POST only'});
     return;
   }
 
-  let body = req.body;
+  let body = req.method === 'GET' ? req.query : req.body;
   // Vercel usually parses application/json for us, but be defensive — some
   // paths deliver a raw string when the client sends a non-standard content-type.
   if(typeof body === 'string'){
@@ -125,7 +127,7 @@ module.exports = async (req, res) => {
   }
   const query = body && body.query;
   if(!query || typeof query !== 'string'){
-    res.status(400).json({error: 'Missing query in body.'});
+    res.status(400).json({error: 'Missing query.'});
     return;
   }
   if(query.length > MAX_QUERY_BYTES){
@@ -148,10 +150,10 @@ module.exports = async (req, res) => {
         return;
       }
     }
-    // Same-day cache: the POIs we ask for (stations, businesses, parks) barely
+    // Day-long cache, then a stale copy while it refreshes: the POIs we ask for (stations, businesses, parks) barely
     // change day to day. Cache only real answers. An empty one may come from mirrors having a bad
     // moment, and caching it at the edge kept "Nothing found" up for 30 minutes.
-    res.setHeader('Cache-Control', elements.length ? 'public, s-maxage=1800, max-age=600' : 'no-store');
+    res.setHeader('Cache-Control', elements.length ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' : 'no-store');
     res.status(200).json({elements});
   }catch(e){
     res.status(500).json({error: 'Unexpected error', detail: String(e && e.message || e)});

@@ -218,7 +218,7 @@ async function testNearbyFetchesOnlySelectedCategories(){
     const u = String(url);
     if(u.includes('nominatim')) return GEOCODE_OK;
     if(u.includes('/api/overpass')){
-      queries.push(JSON.parse(opts.body).query);
+      queries.push(new URL(u, 'http://localhost').searchParams.get('query'));
       return { ok:true, status:200, json: async () => ({elements: []}) };
     }
     if(u.includes('overpass')) directMirrorCalls++;

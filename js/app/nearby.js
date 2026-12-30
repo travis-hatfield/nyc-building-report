@@ -25,44 +25,33 @@ const NEARBY_CATEGORIES = {
 // not listed here won't show up on the map — the tradeoff is completeness vs.
 // noise (adding e.g. `amenity:fast_food` under coffee would surface McDonald's,
 // which isn't the "coffee shops" the user asked for).
+// `nw` matches nodes and ways (buildings and areas) in one statement.
 const OVERPASS_TAGS = {
-  transit:    ['node["railway"="station"]["station"="subway"]',
-               'node["public_transport"="station"]["subway"="yes"]'],
-  // Plain MTA/private bus stops — `highway=bus_stop` is the standard OSM tag
-  // for a curbside stop (vs. `amenity=bus_station` which is a terminal/depot,
-  // deliberately excluded so this stays "nearest stop to catch a bus", not
-  // "nearest bus garage").
+  // Subway, LIRR, Metro-North, PATH and Staten Island Railway stations, plus ferry landings.
+  transit:    ['node["railway"~"^(station|halt)$"]',
+               'node["public_transport"="station"]["subway"="yes"]',
+               'nw["amenity"="ferry_terminal"]'],
+  // Curbside stops only. `amenity=bus_station` is a terminal or depot.
   busstop:    ['node["highway"="bus_stop"]'],
-  // Citi Bike (and any other dockless/docked bike-share network OSM has
-  // mapped) — tagged amenity=bicycle_rental in OSM regardless of operator,
-  // so this isn't Citi Bike-specific by construction, but it's effectively
-  // all Citi Bike within NYC.
-  bikeshare:  ['node["amenity"="bicycle_rental"]', 'way["amenity"="bicycle_rental"]'],
-  coffee:     ['node["amenity"="cafe"]', 'way["amenity"="cafe"]'],
-  // Real grocery shopping only — supermarkets, greengrocers, and health-food
-  // stores (Whole Foods, Trader Joe's, etc. are tagged shop=supermarket or
-  // shop=health_food in OSM). `convenience` and `deli` are deliberately
-  // excluded: that's what was flooding results with bodegas/corner stores.
-  // Big-box stores with grocery sections (Target, Walmart, Costco) are tagged
-  // shop=department_store / shop=wholesale in OSM, not as a grocery shop, so
-  // we pull those in by name match instead.
-  grocery:    ['node["shop"~"^(supermarket|greengrocer|health_food)$"]',
-               'way["shop"~"^(supermarket|greengrocer|health_food)$"]',
-               'node["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]',
-               'way["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]'],
-  attractions:['node["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
-               'way["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
-               'node["amenity"="theatre"]', 'way["amenity"="theatre"]'],
-  parks:      ['way["leisure"="park"]', 'node["leisure"="park"]',
-               'way["leisure"="garden"]'],
-  laundry:    ['node["shop"="laundry"]', 'way["shop"="laundry"]',
-               'node["shop"="dry_cleaning"]', 'way["shop"="dry_cleaning"]'],
-  // "Nightlife" as in "could be loud near this building at night", not a
-  // curated nightlife guide — bars/pubs/nightclubs only, not restaurants
-  // that happen to serve alcohol.
-  nightlife:  ['node["amenity"~"^(bar|pub|nightclub)$"]',
-               'way["amenity"~"^(bar|pub|nightclub)$"]']
+  // Tagged amenity=bicycle_rental whoever runs it, which in NYC is nearly all Citi Bike.
+  bikeshare:  ['nw["amenity"="bicycle_rental"]'],
+  coffee:     ['nw["amenity"="cafe"]'],
+  // Real grocery shopping only. `convenience` and `deli` are left out: they flooded the
+  // results with corner stores. Big-box stores with a grocery section are tagged
+  // department_store or wholesale, so those come in by name.
+  grocery:    ['nw["shop"~"^(supermarket|greengrocer|health_food)$"]',
+               'nw["shop"~"^(department_store|wholesale)$"]["name"~"Target|Walmart|Costco|Wegmans",i]'],
+  attractions:['nw["tourism"~"^(attraction|museum|artwork|viewpoint|gallery|theatre)$"]',
+               'nw["amenity"="theatre"]'],
+  // Named only: Bryant Park alone has dozens of flower beds mapped as nameless gardens.
+  parks:      ['nwr["leisure"="park"]["name"]', 'way["leisure"="garden"]["name"]'],
+  laundry:    ['nw["shop"~"^(laundry|dry_cleaning)$"]'],
+  // Bars, pubs and nightclubs, as in "could be loud at night", not restaurants with a bar.
+  nightlife:  ['nw["amenity"~"^(bar|pub|nightclub)$"]']
 };
+// The map draws the nearest this many of each type. A mile around Midtown has over 2,500
+// places, which hides the streets and stalls phones.
+const NEARBY_PINS_PER_CAT = 60;
 
 let nearbyMap = null;           // Leaflet map instance
 let nearbyLayers = {};          // per-category LayerGroup
@@ -270,12 +259,8 @@ async function fetchOverpassViaProxy(query){
   // margin for Vercel cold-start + network.
   const timer = setTimeout(() => controller.abort(), 45000);
   try{
-    const res = await fetch('/api/overpass', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({query}),
-      signal: controller.signal
-    });
+    // GET, so the edge and the browser can both cache the answer.
+    const res = await fetch('/api/overpass?query=' + encodeURIComponent(query), {signal: controller.signal});
     clearTimeout(timer);
     if(!res.ok){
       let detail = '';
@@ -291,6 +276,33 @@ async function fetchOverpassViaProxy(query){
   }
 }
 
+// Shortest distance in miles from a point to an outline (an array of {lat, lon}). Flat
+// geometry is accurate enough at walking distances.
+function milesToOutline(lat, lon, outline){
+  const kx = 69 * Math.cos(lat * Math.PI / 180), ky = 69;
+  const pts = outline.filter(Boolean).map(p => [(p.lon - lon) * kx, (p.lat - lat) * ky]);
+  let best = pts.length ? Math.hypot(pts[0][0], pts[0][1]) : Infinity;
+  for(let i = 1; i < pts.length; i++){
+    const [ax, ay] = pts[i-1], dx = pts[i][0] - ax, dy = pts[i][1] - ay;
+    const len2 = dx*dx + dy*dy;
+    const t = len2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(ax + t*dx, ay + t*dy));
+  }
+  return best;
+}
+// Which kind of stop a transit point is. Subway needs no label.
+function transitKind(t){
+  if(t.amenity === 'ferry_terminal') return 'Ferry';
+  if(t.station === 'subway' || t.subway === 'yes') return '';
+  const who = `${t.network || ''} ${t.operator || ''}`;
+  if(/long island rail|LIRR/i.test(who)) return 'LIRR';
+  if(/metro-?north/i.test(who)) return 'Metro-North';
+  if(/\bPATH\b/.test(who)) return 'PATH';
+  if(/staten island rail/i.test(who)) return 'Staten Island Railway';
+  if(/airtrain/i.test(`${who} ${t.name || ''}`)) return 'AirTrain';
+  return 'Train';
+}
+
 // Overpass query for POIs within a bounding box around the target address.
 // We ask for all requested categories in one query (Overpass fans out internally
 // faster than issuing sequential HTTP calls). `out center` returns just the
@@ -300,20 +312,25 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
   // narrower at NYC's latitude, corrected by cos(lat).
   const latDelta = radiusMi / 69;
   const lonDelta = radiusMi / (69 * Math.cos(lat * Math.PI / 180));
-  const bbox = `${lat-latDelta},${lon-lonDelta},${lat+latDelta},${lon+lonDelta}`;
-  const parts = [];
-  cats.forEach(cat => {
-    (OVERPASS_TAGS[cat] || []).forEach(sel => {
-      parts.push(`${sel}(${bbox});`);
-    });
-  });
-  const query = `[out:json][timeout:25];(${parts.join('')});out center;`;
+  // Widened to a fixed grid of about 900 feet, so neighbors on a block send the same query
+  // and share the cached answer. The exact radius is applied to the results below.
+  const GRID = 0.0025;
+  const snap = (v, round) => (round(v / GRID) * GRID).toFixed(4);
+  const bbox = [snap(lat - latDelta, Math.floor), snap(lon - lonDelta, Math.floor),
+    snap(lat + latDelta, Math.ceil), snap(lon + lonDelta, Math.ceil)].join(',');
+  const select = list => list.flatMap(cat => (OVERPASS_TAGS[cat] || []).map(sel => `${sel};`)).join('');
+  // Parks come with their outline, so distance is to the edge and not to the middle:
+  // Central Park's center is over a mile from most of the blocks beside it.
+  const others = cats.filter(c => c !== 'parks');
+  const query = `[out:json][timeout:25][bbox:${bbox}];`
+    + (others.length ? `(${select(others)});out center;` : '')
+    + (cats.includes('parks') ? `(${select(['parks'])});out geom;` : '');
   const elements = await fetchOverpassViaProxy(query);
   // Tag each element with its category based on which OSM tag it matched, so
   // the renderer can color-code without re-running the tag logic.
   const categorize = el => {
     const t = el.tags || {};
-    if(t.railway === 'station' || t.subway === 'yes') return 'transit';
+    if(t.railway === 'station' || t.railway === 'halt' || t.subway === 'yes' || t.amenity === 'ferry_terminal') return 'transit';
     if(t.highway === 'bus_stop') return 'busstop';
     if(t.amenity === 'bicycle_rental') return 'bikeshare';
     if(t.amenity === 'cafe') return 'coffee';
@@ -327,14 +344,21 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
     if(t.amenity && /^(bar|pub|nightclub)$/.test(t.amenity)) return 'nightlife';
     return null;
   };
-  return elements.map(el => {
+  const pois = elements.map(el => {
     const c = categorize(el);
     const point = el.type === 'node' ? {lat: el.lat, lon: el.lon}
-                : (el.center ? {lat: el.center.lat, lon: el.center.lon} : null);
+                : el.center ? {lat: el.center.lat, lon: el.center.lon}
+                : el.bounds ? {lat: (el.bounds.minlat + el.bounds.maxlat) / 2, lon: (el.bounds.minlon + el.bounds.maxlon) / 2}
+                : null;
     if(!c || !point || !el.tags) return null;
+    // A park made of several pieces lists an outline for each.
+    const outlines = el.geometry ? [el.geometry] : (el.members || []).map(m => m.geometry).filter(Boolean);
+    const miles = outlines.length ? Math.min(...outlines.map(o => milesToOutline(lat, lon, o))) : haversineMiles(lat, lon, point.lat, point.lon);
+    if(miles > radiusMi) return null; // the query box reaches past the radius at its corners
     const hasName = !!(el.tags.name || el.tags['brand']);
     return {
-      cat: c,
+      cat: c, miles,
+      kind: c === 'transit' ? transitKind(el.tags) : '',
       lat: point.lat, lon: point.lon,
       name: el.tags.name || el.tags['brand'] || NEARBY_CATEGORIES[c].label,
       hasName,
@@ -343,6 +367,9 @@ async function fetchNearbyPOIs(lat, lon, radiusMi, cats){
       raw: el
     };
   }).filter(Boolean);
+  // One ferry landing or station is often mapped twice, as a point and as a building.
+  return pois.filter((p, i) => p.cat !== 'transit' || !pois.slice(0, i).some(q =>
+    q.cat === 'transit' && q.name === p.name && haversineMiles(p.lat, p.lon, q.lat, q.lon) < 0.05));
 }
 
 // Fetches only whichever of `cats` haven't already been fetched for the given
@@ -360,7 +387,8 @@ async function ensureNearbyCatsFetched(lat, lon, radiusMi, cats){
     entry.pois = entry.pois.concat(newPois);
     missing.forEach(c => entry.cats.add(c));
   }
-  nearbyCurrentPois = entry.pois;
+  // A newer search may have started while this one was loading.
+  if(nearbyPoiCache.get(nearbyCacheKey) === entry) nearbyCurrentPois = entry.pois;
 }
 
 // Not every OSM point carries a name (as seen — a grocery marker with nothing
@@ -398,6 +426,13 @@ function buildDivIcon(L, cat, isHome){
   });
 }
 
+// The checked categories that have places, each sorted nearest first.
+function nearbyByCategory(visible){
+  return Object.keys(NEARBY_CATEGORIES).filter(c => visible.has(c))
+    .map(c => [c, nearbyCurrentPois.filter(p => p.cat === c).sort((a, b) => a.miles - b.miles)])
+    .filter(([, pois]) => pois.length);
+}
+
 function renderNearbyMap(){
   if(!nearbyMap || !nearbyCurrentCoords || !nearbyCurrentPois) return;
   const L = window.L;
@@ -408,16 +443,14 @@ function renderNearbyMap(){
   Object.values(nearbyLayers).forEach(lg => nearbyMap.removeLayer(lg));
   nearbyLayers = {};
 
-  nearbyCurrentPois.forEach(p => {
-    if(!visible.has(p.cat)) return;
+  nearbyByCategory(visible).flatMap(([, pois]) => pois.slice(0, NEARBY_PINS_PER_CAT)).forEach(p => {
     if(!nearbyLayers[p.cat]) nearbyLayers[p.cat] = L.layerGroup().addTo(nearbyMap);
-    const dist = haversineMiles(nearbyCurrentCoords.lat, nearbyCurrentCoords.lon, p.lat, p.lon);
     const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
     const displayName = p.hasName ? esc(p.name) : `Unnamed ${esc(NEARBY_CATEGORIES[p.cat].label.toLowerCase().replace(/s$/,''))}`;
     const popupHtml = `
         <strong>${displayName}</strong><br>
-        <span style="color:var(--muted);">${esc(NEARBY_CATEGORIES[p.cat].label)}${p.addr ? ' · ' + esc(p.addr) : ''}</span><br>
-        ${dist.toFixed(2)} mi away · <a href="${gmapsUrl}" target="_blank" rel="noopener">Directions ↗</a> · ${poiLearnMoreHtml(p)}
+        <span style="color:var(--muted);">${esc(p.kind || NEARBY_CATEGORIES[p.cat].label)}${p.addr ? ' · ' + esc(p.addr) : ''}</span><br>
+        ${p.miles.toFixed(2)} mi away · <a href="${gmapsUrl}" target="_blank" rel="noopener">Directions ↗</a> · ${poiLearnMoreHtml(p)}
       `;
     L.marker([p.lat, p.lon], {icon: buildDivIcon(L, p.cat, false)})
       .bindPopup(popupHtml)
@@ -428,30 +461,24 @@ function renderNearbyMap(){
 function renderNearbyList(){
   const container = document.getElementById('nearbyList');
   if(!nearbyCurrentPois || !nearbyCurrentCoords){ container.innerHTML = ''; return; }
-  const visible = new Set(selectedNearbyCats());
-  const byCat = {};
-  nearbyCurrentPois.forEach(p => {
-    if(!visible.has(p.cat)) return;
-    if(!byCat[p.cat]) byCat[p.cat] = [];
-    byCat[p.cat].push({...p, miles: haversineMiles(nearbyCurrentCoords.lat, nearbyCurrentCoords.lon, p.lat, p.lon)});
-  });
-  Object.values(byCat).forEach(arr => arr.sort((a,b) => a.miles - b.miles));
-  const cats = Object.keys(NEARBY_CATEGORIES).filter(c => byCat[c] && byCat[c].length);
-  if(!cats.length){ container.innerHTML = '<p class="empty">Nothing found within this radius — try a bigger radius or a different address.</p>'; return; }
-  container.innerHTML = `<div class="nearby-list">${cats.map(c => {
-      const items = byCat[c].slice(0, 8); // top 8 nearest per category
-      const total = byCat[c].length;
+  const cats = nearbyByCategory(new Set(selectedNearbyCats()));
+  if(!cats.length){ container.innerHTML = '<p class="empty">Nothing found within this radius. Try a bigger radius or a different address.</p>'; return; }
+  container.innerHTML = `<div class="nearby-list">${cats.map(([c, pois]) => {
+      const items = pois.slice(0, 8); // top 8 nearest per category
+      const total = pois.length;
+      const pinned = Math.min(total, NEARBY_PINS_PER_CAT);
       return `<div class="nl-cat">
         <h4>${NEARBY_CATEGORIES[c].icon} ${esc(NEARBY_CATEGORIES[c].label)}<span class="count">${total} within ${document.getElementById('nearbyRadius').value} mi</span></h4>
         ${items.map(p => {
           const displayName = p.hasName ? esc(p.name) : `Unnamed ${esc(NEARBY_CATEGORIES[p.cat].label.toLowerCase().replace(/s$/,''))}`;
-          return `<div class="nl-item"><span>${displayName} · ${poiLearnMoreHtml(p)}</span><span class="nl-dist">${p.miles.toFixed(2)} mi</span></div>`;
+          return `<div class="nl-item"><span>${displayName}${p.kind ? ` (${esc(p.kind)})` : ''} · ${poiLearnMoreHtml(p)}</span><span class="nl-dist">${p.miles.toFixed(2)} mi</span></div>`;
         }).join('')}
-        ${total > items.length ? `<div class="nl-item"><span class="muted" style="font-size:0.78rem;">+${total - items.length} more on the map</span></div>` : ''}
+        ${total > items.length ? `<div class="nl-item"><span class="muted" style="font-size:0.78rem;">${pinned < total ? `The map shows the nearest ${pinned}` : `+${total - items.length} more on the map`}</span></div>` : ''}
       </div>`;
     }).join('')}</div>`;
 }
 
+let nearbySearchSeq = 0; // so a slow search can't overwrite a newer one
 async function runNearbySearch(){
   const input = document.getElementById('nearbyInput');
   const raw = input.value.trim();
@@ -461,6 +488,7 @@ async function runNearbySearch(){
   const listEl = document.getElementById('nearbyList');
   status.innerHTML = '<span class="loading"><span class="spinner"></span> Loading map & finding places nearby…</span>';
   listEl.innerHTML = '';
+  const seq = ++nearbySearchSeq;
 
   try{
     // If the user pasted a StreetEasy/OpenIgloo URL, try to reconstruct a
@@ -483,6 +511,7 @@ async function runNearbySearch(){
     addressForGeocoder = stripUnitSuffix(addressForGeocoder);
 
     const [_, hit] = await Promise.all([loadLeaflet(), geocodeAddress(addressForGeocoder)]);
+    if(seq !== nearbySearchSeq) return;
     nearbyCurrentCoords = {lat: hit.lat, lon: hit.lon};
 
     // Initialize (or recenter) the map. Keeping one map instance across searches
@@ -517,12 +546,14 @@ async function runNearbySearch(){
     const radius = Number(document.getElementById('nearbyRadius').value) || 0.5;
     nearbyCacheKey = `${hit.lat.toFixed(4)},${hit.lon.toFixed(4)},${radius}`;
     await ensureNearbyCatsFetched(hit.lat, hit.lon, radius, selectedNearbyCats());
+    if(seq !== nearbySearchSeq) return;
     renderNearbyMap();
     renderNearbyList();
     status.innerHTML = `<span style="color:var(--muted);">Centered on <strong>${esc(hit.displayName.split(',').slice(0,3).join(','))}</strong> · showing places within ${radius} mi.</span>`;
   }catch(e){
+    if(seq !== nearbySearchSeq) return;
     console.error(e);
-    status.innerHTML = `<span class="err">⚠ ${esc(e.message || 'Something went wrong.')} — try a more specific address (e.g. "123 West 45th Street, Manhattan").</span>`;
+    status.innerHTML = `<span class="err">⚠ ${esc((e.message || 'Something went wrong').replace(/\.?$/, '.'))} Try a more specific address, such as 123 West 45th Street, Manhattan.</span>`;
   }
 }
 
@@ -531,6 +562,7 @@ document.getElementById('nearbyInput').addEventListener('keydown', e => {
   if(e.key === 'Enter') runNearbySearch();
 });
 document.getElementById('nearbyClearBtn').addEventListener('click', () => {
+  nearbySearchSeq++;
   document.getElementById('nearbyInput').value = '';
   document.getElementById('nearbyStatus').innerHTML = '';
   document.getElementById('nearbyList').innerHTML = '';

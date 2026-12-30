@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=b1365d3f">
+<link rel="stylesheet" href="/css/styles.css?v=ae368508">
 
 <!-- app.js is a single top-to-bottom IIFE that assumes the DOM is already
      parsed (it does getElementById wiring at the top level, not inside a
@@ -40,28 +40,28 @@
 <script src="/js/app/render.js?v=0d725cce" defer></script>
 <script src="/js/app/trends.js?v=eebb1ccb" defer></script>
 <script src="/js/app/datasets.js?v=e2cc23a3" defer></script>
-<script src="/js/app/enrich.js?v=fe3a0efc" defer></script>
+<script src="/js/app/enrich.js?v=5db75f85" defer></script>
 <script src="/js/app/scores.js?v=f776f12c" defer></script>
 <script src="/js/app/search.js?v=e1e25e1b" defer></script>
 <script src="/js/app/recent.js?v=a049060c" defer></script>
 <script src="/js/app/peers.js?v=977498f4" defer></script>
 <script src="/js/app/commute.js?v=6cfadc28" defer></script>
-<script src="/js/app/tabs.js?v=d775cb6e" defer></script>
+<script src="/js/app/tabs.js?v=ee52e2dd" defer></script>
 <script src="/js/app/watchlist.js?v=23601eb8" defer></script>
 <script src="/js/app/alerts.js?v=67117d3d" defer></script>
-<script src="/js/app/renter-tools.js?v=9f6272de" defer></script>
-<script src="/js/app/listings.js?v=4febadda" defer></script>
-<script src="/js/app/nearby.js?v=2fcb824f" defer></script>
+<script src="/js/app/renter-tools.js?v=09f47330" defer></script>
+<script src="/js/app/listings.js?v=e06f9b66" defer></script>
+<script src="/js/app/nearby.js?v=09e2dd4a" defer></script>
 <script src="/js/app/affordable.js?v=f86a4907" defer></script>
 <script src="/js/app/blockmap.js?v=f78ce3ca" defer></script>
 <script src="/js/app/explore.js?v=c36b19c4" defer></script>
-<script src="/js/app/accounts.js?v=53444ab8" defer></script>
+<script src="/js/app/accounts.js?v=171140d8" defer></script>
 <script src="/js/app/page.js?v=85213484" defer></script>
-<script src="/js/app/geosearch.js?v=3acad0cb" defer></script>
+<script src="/js/app/geosearch.js?v=03cb3d16" defer></script>
 <script src="/js/affordable-live.js?v=afe3162c" defer></script>
 <script src="/js/scout.js?v=e31af028" defer></script>
 <script src="/js/planner-engine.js?v=48213a78" defer></script>
-<script src="/js/planner.js?v=64dcd4b5" defer></script>
+<script src="/js/planner.js?v=0e8499b6" defer></script>
 
 <!-- Warm the connection to the data APIs a search actually hits, so the
      TLS/DNS handshake is already done by the time the user submits the
@@ -488,17 +488,32 @@
 
     <div class="card">
       <div class="section-title"><h2>Saved Listings</h2></div>
-      <p class="hint">Different from Watchlist — Watchlist tracks <em>buildings</em> you've researched. Save Listings tracks specific <em>listings</em> (an individual apartment posting) so you can jump back to it later. Syncs to your account when signed in.</p>
+      <p class="hint">Keep the apartments you like in one place, with the rent, size and where each one stands. For whole buildings, use the Watchlist. Syncs to your account when signed in.</p>
       <div class="row" style="margin-top:14px;">
         <div class="field">
           <label for="savedListingInput">Paste a listing URL</label>
           <input type="text" id="savedListingInput" placeholder="https://streeteasy.com/rental/... or any listing URL" autocomplete="off">
         </div>
       </div>
-      <div class="row" style="margin-top:10px;">
+      <div class="row3" style="margin-top:10px;">
         <div class="field">
-          <label for="savedListingNote">Optional note (e.g. "great light, weird landlord")</label>
-          <input type="text" id="savedListingNote" placeholder="Anything you want to remember about this one" autocomplete="off">
+          <label for="savedListingRent">Rent (optional)</label>
+          <input type="text" inputmode="numeric" id="savedListingRent" placeholder="e.g. 3200" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="savedListingNote">Note (optional)</label>
+          <input type="text" id="savedListingNote" placeholder="e.g. great light, weird landlord" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="savedListingBeds">Bedrooms (optional)</label>
+          <select id="savedListingBeds">
+            <option value="">Not set</option>
+            <option value="0">Studio</option>
+            <option value="1">1 BR</option>
+            <option value="2">2 BR</option>
+            <option value="3">3 BR</option>
+            <option value="4">4+ BR</option>
+          </select>
         </div>
       </div>
       <div class="actions">
@@ -511,7 +526,7 @@
   <div id="tab-planner" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-planner" tabindex="-1">
     <div class="card">
       <div class="section-title"><h2>Apartment Layout Planner</h2></div>
-      <p class="hint">Paste a floor plan screenshot (from a listing) into the chat. the AI reads the rooms and dimensions, you pick furniture, and the planner shows true-to-scale layouts you can drag around. Estimates only; verify dimensions with the listing agent. Screenshots are sent to the AI provider (Groq) for reading.</p>
+      <p class="hint">Paste a floor plan screenshot (from a listing) into the chat. The AI reads the rooms and dimensions, you pick furniture, and the planner shows true-to-scale layouts you can drag around. Estimates only; verify dimensions with the listing agent. Screenshots are sent to the AI provider (Groq) for reading.</p>
       <div class="pl-grid">
         <div class="pl-left">
           <div id="plChat" class="pl-chat" aria-live="polite"></div>
@@ -616,6 +631,36 @@
         <button id="calcRunBtn">Calculate</button>
       </div>
       <div id="calcResult"></div>
+    </div>
+
+    <div class="card" id="rentCheckCard">
+      <div class="section-title"><h2>Rent Increase Checker</h2></div>
+      <p class="hint">Got a renewal offer? See how it compares with this year's limits for rent-stabilized and Good Cause apartments.</p>
+      <div class="row4" style="margin-top:14px;">
+        <div class="field">
+          <label for="rentCheckOld">Current rent</label>
+          <input type="number" id="rentCheckOld" min="0" placeholder="e.g. 2800">
+        </div>
+        <div class="field">
+          <label for="rentCheckNew">New rent</label>
+          <input type="number" id="rentCheckNew" min="0" placeholder="e.g. 3000">
+        </div>
+        <div class="field">
+          <label for="rentCheckStart">New lease starts</label>
+          <input type="date" id="rentCheckStart">
+        </div>
+        <div class="field">
+          <label for="rentCheckYears">Lease length</label>
+          <select id="rentCheckYears">
+            <option value="1">One year</option>
+            <option value="2">Two years</option>
+          </select>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="rentCheckBtn">Check increase</button>
+      </div>
+      <div id="rentCheckResult" role="status"></div>
     </div>
 
     <div class="card">

@@ -116,9 +116,8 @@ async function fetchCrashSnapshot(coords){
 async function fetchLivabilityAmenities(coords){
   const pois = await fetchNearbyPOIs(coords.lat, coords.lon, 0.5,
     ['busstop', 'bikeshare', 'parks', 'grocery', 'coffee', 'nightlife']);
-  const withDist = pois.map(p => ({...p, miles: haversineMiles(coords.lat, coords.lon, p.lat, p.lon)}));
-  const nearest = (cat, n) => withDist.filter(p => p.cat === cat).sort((a,b) => a.miles-b.miles).slice(0, n);
-  const countOf = cat => withDist.filter(p => p.cat === cat).length;
+  const nearest = (cat, n) => pois.filter(p => p.cat === cat).sort((a,b) => a.miles-b.miles).slice(0, n);
+  const countOf = cat => pois.filter(p => p.cat === cat).length;
   return {
     busStops: nearest('busstop', 3),
     citibike: nearest('bikeshare', 3),
@@ -334,7 +333,7 @@ function renderRentStabBanner(bbl, result){
   return `<div class="card full rent-stab-banner">
       <div class="rs-title">🏷️ Likely rent-stabilized</div>
       <div class="rs-body">
-        This building has an active <strong>${esc(programs)}</strong> tax exemption on file — buildings receiving these benefits are generally required to keep affected units <strong>rent-stabilized</strong> for the benefit period. Rent increases would be capped by the <a href="https://rentguidelinesboard.cityofnewyork.us/current-guidelines/" target="_blank" rel="noopener">Rent Guidelines Board's</a> annual limits (typically 2–5%) instead of whatever the landlord sets at renewal.
+        This building has an active <strong>${esc(programs)}</strong> tax exemption on file — buildings receiving these benefits are generally required to keep affected units <strong>rent-stabilized</strong> for the benefit period. Rent increases would be capped by the <a href="https://rentguidelinesboard.cityofnewyork.us/current-guidelines/" target="_blank" rel="noopener">Rent Guidelines Board's</a> annual limits${rentGuidelineFor(todayStr()) ? ` (now ${guidelineText(rentGuidelineFor(todayStr()))})` : ''} instead of whatever the landlord sets at renewal.
       </div>
       <div class="rs-caveat">
         This doesn't confirm <em>your specific unit</em> is stabilized — request a

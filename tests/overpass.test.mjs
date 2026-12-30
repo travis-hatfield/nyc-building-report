@@ -43,9 +43,13 @@ await test('OPTIONS preflight gets 204 with CORS headers', async () => {
   assert.equal(calls.length, 0);
 });
 
-await test('GET is rejected with 405', async () => {
-  const { res } = await call({ method: 'GET' }, neverFetch);
-  assert.equal(res.statusCode, 405);
+await test('GET works, so the edge can cache it, and other methods are a 405', async () => {
+  const { res } = await call({ method: 'GET', query: { query: Q } }, () => json({ elements: [{ id: 1 }] }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { elements: [{ id: 1 }] });
+  assert.equal((await call({ method: 'GET', query: {} }, neverFetch)).res.statusCode, 400);
+  assert.equal((await call({ method: 'GET', query: { query: ['a', 'b'] } }, neverFetch)).res.statusCode, 400);
+  assert.equal((await call({ method: 'DELETE' }, neverFetch)).res.statusCode, 405);
 });
 
 await test('missing or non-string query is a 400', async () => {
@@ -66,7 +70,7 @@ await test('a JSON string body is parsed, and every mirror gets a form-encoded P
   const { res, calls } = await call(post(JSON.stringify({ query: Q })), () => json({ elements: [{ id: 1 }] }));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { elements: [{ id: 1 }] });
-  assert.match(res.headers['cache-control'], /s-maxage=1800/);
+  assert.match(res.headers['cache-control'], /s-maxage=86400/);
   assert.equal(calls.length, MIRRORS);
   assert.equal(new Set(calls.map((c) => c.url)).size, MIRRORS);
   for (const c of calls) {
