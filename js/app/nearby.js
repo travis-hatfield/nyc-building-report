@@ -281,6 +281,8 @@ async function fetchOverpassViaProxy(query){
 // The overpass-api.de mirrors are not here: they block browser requests.
 const OVERPASS_DIRECT = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const OVERPASS_DIRECT_AFTER_MS = 4000;
+// A busy mirror refuses at once (504) and may answer seconds later, so ask again after these waits.
+const OVERPASS_DIRECT_WAITS_MS = [3000, 6000, 10000];
 async function fetchOverpassDirect(url, query){
   const res = await fetch(url + '?data=' + encodeURIComponent(query), {signal: AbortSignal.timeout(20000)});
   if(!res.ok) throw new Error(`Overpass mirror returned ${res.status}`);
@@ -289,20 +291,33 @@ async function fetchOverpassDirect(url, query){
   if(!data.elements || !data.elements.length || /error/i.test(data.remark || '')) throw new Error('No answer from mirror');
   return data.elements;
 }
+async function fetchOverpassDirectWithRetry(query){
+  for(let i = 0; ; i++){
+    try{
+      return await Promise.any(OVERPASS_DIRECT.map(url => fetchOverpassDirect(url, query)));
+    }catch(e){
+      if(i >= OVERPASS_DIRECT_WAITS_MS.length) throw e;
+      await new Promise(r => setTimeout(r, OVERPASS_DIRECT_WAITS_MS[i]));
+    }
+  }
+}
 function fetchOverpass(query){
   return new Promise((resolve, reject) => {
     let direct = null;
     const goDirect = () => {
       if(!direct){
-        direct = Promise.any(OVERPASS_DIRECT.map(url => fetchOverpassDirect(url, query)));
-        direct.then(resolve, () => {}); // both failed: the proxy's answer decides
+        direct = fetchOverpassDirectWithRetry(query);
+        direct.then(resolve, () => {}); // every try failed: the proxy's answer decides
       }
       return direct;
     };
     const timer = setTimeout(goDirect, OVERPASS_DIRECT_AFTER_MS);
     fetchOverpassViaProxy(query).then(
       elements => { clearTimeout(timer); resolve(elements); },
-      err => { clearTimeout(timer); goDirect().catch(() => reject(err)); });
+      err => { clearTimeout(timer); goDirect().catch(() => {
+        console.error(err);
+        reject(Object.assign(new Error('The map service is busy right now. Wait a minute, then try again.'), {mapBusy: true}));
+      }); });
   });
 }
 
@@ -583,7 +598,7 @@ async function runNearbySearch(){
   }catch(e){
     if(seq !== nearbySearchSeq) return;
     console.error(e);
-    status.innerHTML = `<span class="err">⚠ ${esc((e.message || 'Something went wrong').replace(/\.?$/, '.'))} Try a more specific address, such as 123 West 45th Street, Manhattan.</span>`;
+    status.innerHTML = `<span class="err">⚠ ${esc((e.message || 'Something went wrong').replace(/\.?$/, '.'))}${e.mapBusy ? '' : ' Try a more specific address, such as 123 West 45th Street, Manhattan.'}</span>`;
   }
 }
 

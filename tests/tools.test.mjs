@@ -195,9 +195,16 @@ async function testNearby(){
   const cafe = {type:'node', lat, lon, tags:{amenity:'cafe', name:'Direct'}};
   mirrors = {'overpass.private.coffee': {elements:[cafe]}, 'overpass.kumi.systems': {elements:[], remark:'runtime error'}};
   check('when the proxy fails, the browser asks a mirror itself', (await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']))[0]?.name === 'Direct');
+  // Mirrors refused five tries out of six with a 504, then answered (Dec 30 2026).
+  const realSetTimeout = window.setTimeout;
+  window.setTimeout = (fn, ms, ...a) => realSetTimeout.call(window, fn, ms / 100, ...a);
+  mirrors = {};
+  realSetTimeout.call(window, () => { mirrors = {'overpass.kumi.systems': {elements:[cafe]}}; }, 50);
+  check('a mirror that was busy is asked again', (await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']))[0]?.name === 'Direct');
   mirrors = {'overpass.kumi.systems': {elements:[]}};
   const failed = await get('fetchNearbyPOIs')(lat, lon, 0.5, ['coffee']).catch(e => e.message);
-  check('an empty direct answer is not taken as nothing nearby', /502/.test(failed));
+  check('an empty direct answer is not taken as nothing nearby', /busy right now/.test(failed));
+  window.setTimeout = realSetTimeout;
   proxyDown = false;
   check('a picked suggestion keeps its borough', get('parseInput')('150 BROADWAY, Brooklyn, NY, USA').borough === 'BROOKLYN');
 }
